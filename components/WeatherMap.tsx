@@ -16,7 +16,7 @@ const isFrames = (j: unknown): j is Frames => !!j && typeof (j as Frames).host =
 interface TileSpec { url: string; opts: Record<string, unknown> }
 const DARK: TileSpec = { url: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", opts: { attribution: "© OpenStreetMap, © CARTO", maxZoom: 10 } };
 const OSM: TileSpec = { url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", opts: { attribution: "© OpenStreetMap contributors", maxZoom: 10 } };
-const SAT: TileSpec = { url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", opts: { attribution: "Esri, Maxar", maxZoom: 10 } };
+const SAT: TileSpec = { url: `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/${new Date(Date.now() - 86400000).toISOString().slice(0, 10)}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`, opts: { attribution: "Imagery courtesy NASA GIBS / EOSDIS", maxZoom: 9 } };
 /** Providers tried in order when tiles keep failing before a single tile has loaded. */
 const CHAIN: Record<"sat" | "other", TileSpec[]> = { sat: [SAT, DARK, OSM], other: [DARK, OSM] };
 const TILE_ERRORS_BEFORE_FALLBACK = 4;
@@ -91,15 +91,13 @@ export default function WeatherMap({ all, sel, lang, t, onPick, layer, onLayer }
   useEffect(() => {
     const m = map.current; if (!m) return;
     over.current?.remove(); over.current = null; setOvMsg("");
-    if (layer !== "rain" && layer !== "cloud") return;
-    if (!rv) { if (rvFail) setOvMsg(layer === "rain" ? "radar" : "cloud"); return; }
-    const frames = layer === "rain" ? rv.radar?.past : rv.satellite?.infrared;
+    if (layer !== "rain") { if (layer === "cloud") setOvMsg("cloud"); return; }
+    if (!rv) { if (rvFail) setOvMsg("radar"); return; }
+    const frames = rv.radar?.past;
     const path = frames?.length ? frames[frames.length - 1]?.path : undefined;
-    if (!path) { setOvMsg(layer === "rain" ? "radar" : "cloud"); return; }
+    if (!path) { setOvMsg("radar"); return; }
     let loaded = false, errors = 0;
-    const tl = layer === "rain"
-      ? L.tileLayer(`${rv.host}${path}/256/{z}/{x}/{y}/2/1_1.png`, { opacity: 0.75, maxNativeZoom: 7, attribution: "RainViewer" })
-      : L.tileLayer(`${rv.host}${path}/256/{z}/{x}/{y}/0/0_0.png`, { opacity: 0.7, maxNativeZoom: 6, attribution: "RainViewer" });
+    const tl = L.tileLayer(`${rv.host}${path}/256/{z}/{x}/{y}/2/1_0.png`, { opacity: 0.75, maxNativeZoom: 7, attribution: "Weather data by RainViewer" });
     tl.on("tileload", () => { loaded = true; setOvMsg(""); });
     tl.on("tileerror", () => { if (!loaded && ++errors >= TILE_ERRORS_BEFORE_FALLBACK) setOvMsg(layer === "rain" ? "radar" : "cloud"); });
     tl.addTo(m); over.current = tl;
