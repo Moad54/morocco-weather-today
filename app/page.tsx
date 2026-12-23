@@ -17,7 +17,7 @@ import { Header } from "@/components/Header";
 import { HourlyCard } from "@/components/HourlyCard";
 import { MapBoundary } from "@/components/MapBoundary";
 import { LocState, MyCityCard } from "@/components/MyCityCard";
-import { Detected, MANUAL_KEY, detectCity, readCache } from "@/lib/locate";
+import { Detected, MANUAL_KEY, detectCity, dropLegacyKeys, readCache } from "@/lib/locate";
 import { MetricsGrid } from "@/components/MetricsGrid";
 import { RainChanceChart } from "@/components/RainChanceChart";
 import { SunCard } from "@/components/SunCard";
@@ -87,11 +87,21 @@ export default function Page() {
   // On first load: restore a manual choice instantly, show a cached detection
   // instantly, otherwise auto-detect (GPS, then IP fallback).
   useEffect(() => {
+    dropLegacyKeys(); // v1 could hold a wrong IP-based city (e.g. Casablanca)
     let saved: string | null = null;
     try { saved = localStorage.getItem(MANUAL_KEY); } catch { /* noop */ }
     if (saved && CITIES.some((c) => c.id === saved)) { setSel(saved); setManual(true); }
     const cached = readCache();
-    if (cached) { setDet(cached); setLocState("done"); if (!saved) setSel(cached.cityId); return; }
+    if (cached) {
+      setDet(cached); setLocState("done"); if (!saved) setSel(cached.cityId);
+      // An IP-approximate cache must never be final: silently try GPS upgrade.
+      if (cached.source === "ip" && !saved) {
+        detectCity(lang, undefined, true, true)
+          .then((d) => { setDet(d); setSel(d.cityId); })
+          .catch(() => { /* keep approximate, card offers precise button */ });
+      }
+      return;
+    }
     runDetect(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -137,7 +147,7 @@ export default function Page() {
       <div className="shell">
         <Header lang={lang} t={t} onLang={setLang} theme={theme} onTheme={setTheme} sel={sel} onPick={pick} alerts={alerts} />
 
-        <div className="mt-6"><MyCityCard state={locState} det={det} f={all && det ? all[Math.max(0, CITIES.findIndex((c) => c.id === det.cityId))] : null} lang={lang} t={t} manual={manual} onRedetect={() => runDetect(true)} /></div>
+        <div className="mt-6"><MyCityCard state={locState} det={det} f={all ? all[Math.max(0, CITIES.findIndex((c) => c.id === (manual ? sel : det?.cityId)))] : null} lang={lang} t={t} manual={manual} manualCityId={manual ? sel : null} onRedetect={() => runDetect(true)} onPickCity={pick} /></div>
 
         {!all && problem && (
           <Glass className="mt-6 flex flex-col items-center gap-3 py-14 text-center">

@@ -38,6 +38,7 @@ const en = {
   viaGps: "Detected by GPS", viaIp: "Approximate location from your connection", nearestCity: "Nearest Moroccan city shown",
   outsideMa: "You seem to be outside Morocco — showing the nearest Moroccan city.", privacyLoc: "Location stays in your browser; nothing is stored on a server.",
   redetect: "My position", autoCity: "Automatic", manualCity: "Chosen by you",
+  approxWarn: "Approximate from your internet connection — this may not be your city.", preciseBtn: "Find my city precisely", notMyCity: "Not my city?", pickCity: "Choose your city", searchCity: "Search your city…",
   dir: ["N", "NE", "E", "SE", "S", "SW", "W", "NW"],
 };
 
@@ -78,6 +79,7 @@ const fr: typeof en = {
   viaGps: "Détectée par GPS", viaIp: "Position approximative via votre connexion", nearestCity: "Ville marocaine la plus proche affichée",
   outsideMa: "Vous semblez être hors du Maroc — affichage de la ville marocaine la plus proche.", privacyLoc: "La position reste dans votre navigateur ; rien n'est stocké sur un serveur.",
   redetect: "Ma position", autoCity: "Automatique", manualCity: "Choisie par vous",
+  approxWarn: "Approximatif via votre connexion internet — ce n'est peut-être pas votre ville.", preciseBtn: "Localiser ma ville précisément", notMyCity: "Ce n'est pas ma ville ?", pickCity: "Choisissez votre ville", searchCity: "Rechercher votre ville…",
   dir: ["N", "NE", "E", "SE", "S", "SO", "O", "NO"],
 };
 
@@ -118,6 +120,7 @@ const ar: typeof en = {
   viaGps: "تم التحديد بـ GPS", viaIp: "موقع تقريبي من اتصالك", nearestCity: "أقرب مدينة مغربية معروضة",
   outsideMa: "يبدو أنك خارج المغرب — كنعرضو أقرب مدينة مغربية.", privacyLoc: "الموقع كيبقى في متصفحك؛ ما كيتخزن حتى حاجة في الخادم.",
   redetect: "موقعي", autoCity: "تلقائي", manualCity: "من اختيارك",
+  approxWarn: "تقريبي من الإنترنت — قد لا تكون هذه مدينتك.", preciseBtn: "حدد مدينتي بدقة", notMyCity: "ليست مدينتي؟", pickCity: "اختر مدينتك", searchCity: "ابحث عن مدينتك…",
   dir: ["شمال", "شمال شرق", "شرق", "جنوب شرق", "جنوب", "جنوب غرب", "غرب", "شمال غرب"],
 };
 

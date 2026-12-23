@@ -23,9 +23,17 @@ export interface Detected {
   ts: number;
 }
 
-const CACHE_KEY = "mw24-loc";
-const CACHE_TTL = 6 * 60 * 60 * 1000; // 6 h
-export const MANUAL_KEY = "mw24-city-manual";
+// v2 keys: v1 could cache a wrong IP-based city (Moroccan mobile/ISP IPs
+// often geolocate to Casablanca) and present it as "your city" for 6 h.
+const CACHE_KEY = "mw24-loc-v2";
+const CACHE_TTL = 6 * 60 * 60 * 1000; // 6 h, GPS results only
+const IP_CACHE_TTL = 30 * 60 * 1000; // IP results are approximate: 30 min max
+export const MANUAL_KEY = "mw24-city-manual-v2";
+
+/** Drop v1 keys so phones with a wrong cached/manual city re-detect. */
+export function dropLegacyKeys() {
+  try { localStorage.removeItem("mw24-loc"); localStorage.removeItem("mw24-city-manual"); } catch { /* private mode */ }
+}
 
 export function haversineKm(aLat: number, aLon: number, bLat: number, bLon: number): number {
   const r = Math.PI / 180;
@@ -51,7 +59,7 @@ export function readCache(): Detected | null {
     const raw = localStorage.getItem(CACHE_KEY);
     if (!raw) return null;
     const d = JSON.parse(raw) as Detected;
-    if (!d || typeof d.lat !== "number" || Date.now() - d.ts > CACHE_TTL) return null;
+    if (!d || typeof d.lat !== "number" || Date.now() - d.ts > (d.source === "gps" ? CACHE_TTL : IP_CACHE_TTL)) return null;
     if (!CITIES.some((c) => c.id === d.cityId)) return null;
     return d;
   } catch { return null; }
@@ -67,7 +75,7 @@ function gpsPosition(): Promise<{ lat: number; lon: number }> {
     navigator.geolocation.getCurrentPosition(
       (p) => resolve({ lat: p.coords.latitude, lon: p.coords.longitude }),
       (e) => reject(e),
-      { timeout: 8000, maximumAge: 10 * 60 * 1000 },
+      { timeout: 12000, maximumAge: 0 },
     );
   });
 }
@@ -109,7 +117,7 @@ export type DetectStage = "asking" | "ip";
  * Detect the visitor's city. `onStage` lets the UI explain what is happening
  * while the browser permission prompt is up. Throws only if every route fails.
  */
-export async function detectCity(lang: Lang, onStage?: (s: DetectStage) => void, force = false): Promise<Detected> {
+export async function detectCity(lang: Lang, onStage?: (s: DetectStage) => void, force = false, gpsOnly = false): Promise<Detected> {
   if (!force) {
     const cached = readCache();
     if (cached) return cached;
@@ -119,7 +127,8 @@ export async function detectCity(lang: Lang, onStage?: (s: DetectStage) => void,
     onStage?.("asking");
     ({ lat, lon } = await gpsPosition());
     source = "gps";
-  } catch {
+  } catch (e) {
+    if (gpsOnly) throw e;
     onStage?.("ip");
     ({ lat, lon, place, country } = await ipPosition());
     source = "ip";
