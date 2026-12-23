@@ -31,7 +31,7 @@ const en = {
   tlPlay: "Play", tlPause: "Pause", validAt: "Valid", layerMenu: "Layers", pointForecast: "Point forecast",
   hourlyChart: "Hourly", days10: "10 days", obsNote: "Model forecast — not station observations",
   satTrue: "True color", satIR: "Infrared", satWV: "Water vapor", satDate: "Imagery date", radarPast: "Radar (past 2 hours, RainViewer)",
-  dataUnavailable: "This layer's data is unavailable right now.", searchGlobal: "Search any place", speed: "Speed",
+  dataUnavailable: "This layer's data is unavailable right now.", searchGlobal: "Search any place", speed: "Speed", past: "Past", forecast: "Forecast", goNow: "Now", moroccoTime: "Morocco time",
   valueHere: "Value here", gridNote: "Grid covers Morocco and surroundings; outside it no layer is drawn.",
   dir: ["N", "NE", "E", "SE", "S", "SW", "W", "NW"],
 };
@@ -66,7 +66,7 @@ const fr: typeof en = {
   tlPlay: "Lecture", tlPause: "Pause", validAt: "Valable", layerMenu: "Couches", pointForecast: "Prévision du point",
   hourlyChart: "Horaire", days10: "10 jours", obsNote: "Prévision de modèle — pas des observations de station",
   satTrue: "Couleurs réelles", satIR: "Infrarouge", satWV: "Vapeur d'eau", satDate: "Date des images", radarPast: "Radar (2 dernières heures, RainViewer)",
-  dataUnavailable: "Les données de cette couche sont indisponibles pour le moment.", searchGlobal: "Rechercher un lieu", speed: "Vitesse",
+  dataUnavailable: "Les données de cette couche sont indisponibles pour le moment.", searchGlobal: "Rechercher un lieu", speed: "Vitesse", past: "Passé", forecast: "Prévision", goNow: "Maintenant", moroccoTime: "heure du Maroc",
   valueHere: "Valeur ici", gridNote: "La grille couvre le Maroc et ses environs ; en dehors, aucune couche n'est dessinée.",
   dir: ["N", "NE", "E", "SE", "S", "SO", "O", "NO"],
 };
@@ -101,7 +101,7 @@ const ar: typeof en = {
   tlPlay: "تشغيل", tlPause: "إيقاف", validAt: "صالح في", layerMenu: "الطبقات", pointForecast: "توقعات النقطة",
   hourlyChart: "بالساعة", days10: "10 أيام", obsNote: "توقعات نموذج — ليست رصدًا من محطات",
   satTrue: "ألوان حقيقية", satIR: "الأشعة تحت الحمراء", satWV: "بخار الماء", satDate: "تاريخ الصور", radarPast: "الرادار (آخر ساعتين، RainViewer)",
-  dataUnavailable: "بيانات هذه الطبقة غير متاحة حاليًا.", searchGlobal: "ابحث عن أي مكان", speed: "السرعة",
+  dataUnavailable: "بيانات هذه الطبقة غير متاحة حاليًا.", searchGlobal: "ابحث عن أي مكان", speed: "السرعة", past: "الماضي", forecast: "التوقعات", goNow: "الآن", moroccoTime: "بتوقيت المغرب",
   valueHere: "القيمة هنا", gridNote: "الشبكة تغطي المغرب وجوارَه؛ خارجها لا تُرسم أي طبقة.",
   dir: ["شمال", "شمال شرق", "شرق", "جنوب شرق", "جنوب", "جنوب غرب", "غرب", "شمال غرب"],
 };

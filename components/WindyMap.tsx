@@ -60,7 +60,7 @@ async function fetchAuxGrid(source: "marine" | "air", varName: string, signal: A
   }
   const host = source === "marine" ? "marine-api" : "air-quality-api";
   const path = source === "marine" ? "marine" : "air-quality";
-  const p = new URLSearchParams({ latitude: latitude.join(","), longitude: longitude.join(","), hourly: varName, forecast_days: "4", timezone: "Africa/Casablanca" });
+  const p = new URLSearchParams({ latitude: latitude.join(","), longitude: longitude.join(","), hourly: varName, forecast_days: "4", past_days: "1", timezone: "Africa/Casablanca" });
   const r = await fetch(`https://${host}.open-meteo.com/v1/${path}?${p}`, { signal });
   if (!r.ok) throw new Error("aux");
   const j: unknown = await r.json();
@@ -72,7 +72,7 @@ async function fetchAuxGrid(source: "marine" | "air", varName: string, signal: A
     const v = a ? a[h] : null;
     return typeof v === "number" && Number.isFinite(v) ? v : null;
   }));
-  return { model: source, group: source, ...G, times, vars: { [varName]: series } };
+  return { model: source, group: source, ...G, times, vars: { [varName]: series }, fetchedAt: Date.now() };
 }
 
 interface Hit { name: string; sub?: string; lat: number; lon: number }
@@ -86,6 +86,7 @@ export default function WindyMap({ lang, t, onLang }: { lang: Lang; t: Dict; onL
   const cityMarkers = useRef<maplibregl.Marker[]>([]);
   const grids = useRef(new Map<string, GridData>());
   const stateRef = useRef({ layer: "temp" as LayerId, hour: 0, model: "best_match" as ModelId, particles: true });
+  const timesRef = useRef<string[]>([]);
 
   const [layer, setLayer] = useState<LayerId>("temp");
   const [model, setModel] = useState<ModelId>("best_match");
@@ -107,6 +108,7 @@ export default function WindyMap({ lang, t, onLang }: { lang: Lang; t: Dict; onL
   const [searchOpen, setSearchOpen] = useState(false);
   const [centerVal, setCenterVal] = useState<number | null>(null);
   const [, setGridTick] = useState(0);
+  const [refreshTick, setRefreshTick] = useState(0);
 
   stateRef.current = { layer, hour, model, particles: particlesOn };
   const def = layerDef(layer);
@@ -119,18 +121,32 @@ export default function WindyMap({ lang, t, onLang }: { lang: Lang; t: Dict; onL
     return null;
   }, []);
 
-  const ensureGrid = useCallback(async (l: LayerId, m: ModelId) => {
+  const ensureGrid = useCallback(async (l: LayerId, m: ModelId, force = false) => {
     const d = layerDef(l);
     try {
       if (d.source === "grid" && d.group) {
         const key = `${m}:${d.group}`;
-        if (!grids.current.has(key)) {
-          const g = await fetchGrid(m, d.group);
+        if (force || !grids.current.has(key)) {
+          let g: GridData | null = null;
+          for (let attempt = 0; attempt < 3 && !g; attempt++) {
+            try { g = await fetchGrid(m, d.group); }
+            catch { if (attempt < 2) await new Promise((r) => setTimeout(r, 1500 * (attempt + 1))); }
+          }
+          if (!g) throw new Error("grid");
           grids.current.set(key, g);
-          if (d.group === "main") { setTimes(g.times); const n = nowIndex(g); setNowH(n); setHour((h) => (h === 0 ? n : h)); }
+          if (d.group === "main") {
+            const prevValid = timesRef.current[Math.round(stateRef.current.hour)];
+            setTimes(g.times); timesRef.current = g.times;
+            const n = nowIndex(g); setNowH(n);
+            setHour((h) => {
+              if (!prevValid) return n;
+              const i = g.times.indexOf(prevValid);
+              return i >= 0 ? i + (h - Math.round(h)) : n;
+            });
+          }
         }
       } else if (d.source === "marine" || d.source === "air") {
-        if (!grids.current.has(d.source)) {
+        if (force || !grids.current.has(d.source)) {
           const ac = new AbortController();
           const g = await fetchAuxGrid(d.source, d.var!, ac.signal);
           grids.current.set(d.source, g);
@@ -148,18 +164,39 @@ export default function WindyMap({ lang, t, onLang }: { lang: Lang; t: Dict; onL
   // Map init
   useEffect(() => {
     if (!el.current || map.current) return;
-    const m = new maplibregl.Map({
-      container: el.current,
-      center: [-7.5, 31.8], zoom: 5.4, minZoom: 3, maxZoom: 12,
-      attributionControl: { compact: true },
-      style: {
-        version: 8,
-        sources: {
-          base: { type: "raster", tiles: ["https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png"], tileSize: 256, attribution: "© OpenStreetMap contributors © CARTO" },
+    let m: maplibregl.Map;
+    try {
+      m = new maplibregl.Map({
+        container: el.current,
+        center: [-7.5, 31.8], zoom: 5.4, minZoom: 3, maxZoom: 12,
+        attributionControl: { compact: true },
+        style: {
+          version: 8,
+          sources: {
+            base: { type: "raster", tiles: ["https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png", "https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png", "https://c.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png", "https://d.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png"], tileSize: 256, attribution: "© OpenStreetMap contributors © CARTO" },
+          },
+          layers: [{ id: "base", type: "raster", source: "base" }],
         },
-        layers: [{ id: "base", type: "raster", source: "base" }],
-      },
+      });
+    } catch {
+      setErr(t.mapFail);
+      return;
+    }
+    // If CARTO tiles fail on this network/device, fall back once to plain OSM raster tiles.
+    let fellBack = false;
+    m.on("error", (e) => {
+      const msg = String((e as { error?: { message?: string } }).error?.message ?? "");
+      if (fellBack || !/tile|ajax|fetch|network/i.test(msg)) return;
+      fellBack = true;
+      try {
+        if (m.getLayer("base")) m.removeLayer("base");
+        if (m.getSource("base")) m.removeSource("base");
+        m.addSource("base", { type: "raster", tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"], tileSize: 256, attribution: "© OpenStreetMap contributors" });
+        m.addLayer({ id: "base", type: "raster", source: "base" }, m.getStyle().layers[0]?.id);
+        setErr(t.basemapFb);
+      } catch { /* keep dark background + honest banner */ }
     });
+    m.on("load", () => m.resize());
     m.on("click", (e) => setPt({ lat: e.lngLat.lat, lon: e.lngLat.lng }));
     map.current = m;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) setParticlesOn(false);
@@ -170,6 +207,17 @@ export default function WindyMap({ lang, t, onLang }: { lang: Lang; t: Dict; onL
   useEffect(() => { setLoading(true); ensureGrid("temp", model); }, [model, ensureGrid]);
   useEffect(() => { ensureGrid(layer, model); }, [layer, model, ensureGrid]);
   useEffect(() => { ensureGrid("wind", model); }, [model, ensureGrid]);
+
+  // Auto-refresh data every 20 minutes while the tab is visible (server cache keeps upstream calls low).
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      ensureGrid("temp", stateRef.current.model, true);
+      ensureGrid(stateRef.current.layer, stateRef.current.model, true);
+      setRefreshTick((n) => n + 1);
+    }, 20 * 60 * 1000);
+    return () => clearInterval(id);
+  }, [ensureGrid]);
 
   // Satellite / radar raster layers inside MapLibre
   useEffect(() => {
@@ -210,7 +258,7 @@ export default function WindyMap({ lang, t, onLang }: { lang: Lang; t: Dict; onL
         })
         .catch(() => setErr(t.radarErr));
     }
-  }, [layer, satKind, t.dataUnavailable, t.radarErr]);
+  }, [layer, satKind, t.dataUnavailable, t.radarErr, refreshTick]);
 
   // Color field overlay
   const drawField = useCallback(() => {
@@ -346,7 +394,7 @@ export default function WindyMap({ lang, t, onLang }: { lang: Lang; t: Dict; onL
       const dt = (now - last) / 1000; last = now;
       setHour((h) => {
         const next = h + dt * speed * 1.25;
-        return next > maxHour ? nowH : next;
+        return next > maxHour ? 0 : next;
       });
       raf = requestAnimationFrame(step);
     };
@@ -446,13 +494,20 @@ export default function WindyMap({ lang, t, onLang }: { lang: Lang; t: Dict; onL
 
       {/* Status / value chip */}
       <div className="glass absolute start-3 top-[calc(env(safe-area-inset-top,0px)+72px)] z-10 max-w-[calc(100%-1.5rem)] !rounded-full px-4 py-1.5 text-[11px] text-white/80" role="status">
-        {loading ? t.loading : err ? <span className="text-orange-300">{err}</span> : (
+        {loading ? t.loading : err ? (
+          <span className="text-orange-300">{err}{" "}
+            <button type="button" className="underline" onClick={() => { setLoading(true); ensureGrid("temp", model, true); ensureGrid(layer, model, true); }}>{t.retry}</button>
+          </span>
+        ) : (
           <>
             <b>{t.layers[layer]}</b>
             {centerVal != null && def.var && <span dir="ltr"> · {num(lang, centerVal, def.decimals)} {def.unit}</span>}
             {layer === "satellite" && satDate && <span> · {t.satDate}: <span dir="ltr">{satDate}</span></span>}
-            {layer === "radar" && radarTime && <span> · <span dir="ltr">{new Date(radarTime * 1000).toLocaleTimeString(lang === "ar" ? "ar-MA" : lang === "fr" ? "fr-FR" : "en-GB", { hour: "2-digit", minute: "2-digit" })}</span></span>}
+            {layer === "radar" && radarTime && <span> · <span dir="ltr">{new Date(radarTime * 1000).toLocaleTimeString(lang === "ar" ? "ar-MA" : lang === "fr" ? "fr-FR" : "en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Casablanca" })}</span></span>}
             {def.source === "grid" && <span> · {modelDef.label} ({modelDef.res})</span>}
+            {(() => { const g = gridFor(layer, model); return g?.fetchedAt ? (
+              <span> · {t.updated} <span dir="ltr">{new Date(g.fetchedAt).toLocaleTimeString(lang === "ar" ? "ar-MA" : lang === "fr" ? "fr-FR" : "en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Casablanca" })}</span> {t.moroccoTime}</span>
+            ) : null; })()}
           </>
         )}
       </div>
@@ -515,16 +570,21 @@ export default function WindyMap({ lang, t, onLang }: { lang: Lang; t: Dict; onL
           className="chip grid h-11 w-11 shrink-0 place-items-center">
           {playing ? <Pause size={18} /> : <Play size={18} />}
         </button>
-        <button type="button" aria-label="-1h" onClick={() => setHour((h) => Math.max(nowH, Math.floor(h) - 1))} className="chip grid h-9 w-9 shrink-0 place-items-center"><ChevronLeft size={16} /></button>
+        <button type="button" aria-label="-1h" onClick={() => setHour((h) => Math.max(0, Math.floor(h) - 1))} className="chip grid h-9 w-9 shrink-0 place-items-center"><ChevronLeft size={16} /></button>
         <div className="min-w-0 flex-1">
-          <input type="range" min={Math.floor(nowH)} max={Math.max(Math.floor(nowH) + 1, times.length - 1)} step={0.05} value={hour}
+          <input type="range" min={0} max={Math.max(1, times.length - 1)} step={0.05} value={hour}
             onChange={(e) => { setPlaying(false); setHour(parseFloat(e.target.value)); }}
             aria-label={t.validAt} className="w-full accent-[#2f8bff]" />
           <p className="truncate text-center text-[11px] text-white/75">
             <span dir={lang === "ar" ? "rtl" : "ltr"}>{t.validAt}: {validLabel}</span>
-            {Math.abs(hour - nowH) < 0.6 && <span className="text-emerald-300"> · {t.now}</span>}
+            {Math.abs(hour - nowH) < 0.6
+              ? <span className="text-emerald-300"> · {t.now}</span>
+              : hour < nowH
+                ? <span className="text-sky-300"> · {t.past}</span>
+                : <span className="text-amber-300"> · {t.forecast}</span>}
           </p>
         </div>
+        <button type="button" onClick={() => { setPlaying(false); setHour(nowH); }} className="chip h-9 shrink-0 px-3 text-xs">{t.goNow}</button>
         <button type="button" aria-label="+1h" onClick={() => setHour((h) => Math.min(maxHour, Math.floor(h) + 1))} className="chip grid h-9 w-9 shrink-0 place-items-center"><ChevronRight size={16} /></button>
         <div className="seg shrink-0" role="group" aria-label={t.speed}>
           {[0.5, 1, 2, 4].map((s) => (

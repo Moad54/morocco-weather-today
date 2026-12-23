@@ -6,6 +6,8 @@ export interface GridData {
   nLat: number; nLon: number;
   times: string[];
   vars: Record<string, (number | null)[][]>;
+  /** Client epoch ms when this grid was fetched (for the "last updated" label). */
+  fetchedAt?: number;
 }
 
 export async function fetchGrid(model: string, group: string, signal?: AbortSignal): Promise<GridData> {
@@ -13,6 +15,7 @@ export async function fetchGrid(model: string, group: string, signal?: AbortSign
   if (!r.ok) throw new Error(`grid ${r.status}`);
   const j = (await r.json()) as GridData;
   if (!j || !Array.isArray(j.times) || !j.vars || !(j.nLat > 0) || !(j.nLon > 0)) throw new Error("grid shape");
+  j.fetchedAt = Date.now();
   return j;
 }
 

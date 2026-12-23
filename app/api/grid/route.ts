@@ -26,17 +26,30 @@ export async function GET(req: Request) {
       latitude.push((G.lat1 - ((G.lat1 - G.lat0) * r) / (G.nLat - 1)).toFixed(3));
       longitude.push((G.lon0 + ((G.lon1 - G.lon0) * c) / (G.nLon - 1)).toFixed(3));
     }
-  const p = new URLSearchParams({
-    latitude: latitude.join(","), longitude: longitude.join(","),
-    hourly: vars.join(","), forecast_days: "4",
-    timezone: "Africa/Casablanca", wind_speed_unit: "kmh",
-  });
-  if (model !== "best_match") p.set("models", model);
+  const chunk = async (lats: string[], lons: string[]) => {
+    const p = new URLSearchParams({
+      latitude: lats.join(","), longitude: lons.join(","),
+      hourly: vars.join(","), forecast_days: "4", past_days: "1",
+      timezone: "Africa/Casablanca", wind_speed_unit: "kmh",
+    });
+    if (model !== "best_match") p.set("models", model);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const r = await fetch(`https://api.open-meteo.com/v1/forecast?${p}`, { next: { revalidate: 3600 } });
+        if (r.ok) {
+          const j: unknown = await r.json();
+          return (Array.isArray(j) ? j : [j]) as { hourly?: Record<string, (number | null)[] | string[]> }[];
+        }
+        if (r.status !== 429 && r.status < 500) break;
+      } catch { /* retry once below */ }
+      if (attempt === 0) await new Promise((res) => setTimeout(res, 1200));
+    }
+    throw new Error("upstream");
+  };
   try {
-    const r = await fetch(`https://api.open-meteo.com/v1/forecast?${p}`, { next: { revalidate: 1800 } });
-    if (!r.ok) throw new Error("upstream");
-    const j: unknown = await r.json();
-    const rows = (Array.isArray(j) ? j : [j]) as { hourly?: Record<string, (number | null)[] | string[]> }[];
+    // 210 points in 3 chunks of 70: smaller payloads, fewer timeouts on serverless.
+    const parts = await Promise.all([0, 70, 140].map((i) => chunk(latitude.slice(i, i + 70), longitude.slice(i, i + 70))));
+    const rows = parts.flat();
     if (rows.length !== latitude.length || !rows.every((x) => x.hourly && Array.isArray(x.hourly.time))) throw new Error("shape");
     const times = rows[0].hourly!.time as string[];
     const out: Record<string, (number | null)[][]> = {};
@@ -51,7 +64,7 @@ export async function GET(req: Request) {
     }
     return Response.json(
       { model, group, ...G, times, vars: out },
-      { headers: { "Cache-Control": "public, s-maxage=1800, stale-while-revalidate=3600" } },
+      { headers: { "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400" } },
     );
   } catch {
     return Response.json({ error: "grid-unavailable" }, { status: 502, headers: { "Cache-Control": "no-store" } });
