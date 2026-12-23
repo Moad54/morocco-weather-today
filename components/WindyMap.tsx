@@ -41,19 +41,19 @@ const gibsUrl = (k: SatKind, date: string) =>
 /** Find the most recent date (up to 45 days back) for which GIBS actually has imagery.
  *  GIBS daily products can lag ~3 weeks (verified 2026-12-23: newest = 2026-12-02),
  *  so a short probe window finds nothing and the satellite layer paints black. */
-function probeSatDate(kind: SatKind): Promise<string | null> {
-  return new Promise((resolve) => {
-    let back = 0;
-    const tryNext = () => {
-      if (back > 45) return resolve(null);
-      const d = new Date(Date.now() - back * 86400000).toISOString().slice(0, 10);
-      const img = new Image();
-      img.onload = () => resolve(d);
-      img.onerror = () => { back += 1; tryNext(); };
-      img.src = gibsUrl(kind, d).replace("{z}", "5").replace("{y}", "12").replace("{x}", "15");
-    };
-    tryNext();
-  });
+async function probeSatDate(kind: SatKind): Promise<string | null> {
+  for (let back = 0; back <= 45; back++) {
+    const d = new Date(Date.now() - back * 86400000).toISOString().slice(0, 10);
+    try {
+      const r = await fetch(gibsUrl(kind, d).replace("{z}", "5").replace("{y}", "12").replace("{x}", "15"));
+      if (!r.ok) continue;
+      const blob = await r.blob();
+      // Blank placeholder tiles are ~934 B; real imagery is larger. Never
+      // label a date whose tile is a placeholder.
+      if (blob.type.startsWith("image/") && blob.size > 1200) return d;
+    } catch { /* keep probing older dates */ }
+  }
+  return null;
 }
 
 /** Hourly marine/air grid via the shared server cache (/api/aux, 2 h) —
@@ -99,8 +99,10 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
   const stateRef = useRef({ layer: "temp" as LayerId, hour: 0, model: "best_match" as ModelId, particles: true });
   const timesRef = useRef<string[]>([]);
 
-  // Home (embedded) opens on the satellite map, as Oscar asked; full-screen opens on temperature.
-  const [layer, setLayer] = useState<LayerId>(embedded ? "satellite" : "temp");
+  // Opens on the temperature color field + wind particles (Windy look) everywhere;
+  // satellite is one tap away. (Satellite-first read as a black box at night:
+  // IR imagery is near-black over cold land and hid the basemap entirely.)
+  const [layer, setLayer] = useState<LayerId>("temp");
   const [engine, setEngine] = useState<"gl" | "raster">("gl");
   const [mapReady, setMapReady] = useState(false);
   const [viewTick, setViewTick] = useState(0);
@@ -257,7 +259,7 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
     m.on("error", (e) => {
       const msg = String((e as { error?: { message?: string } }).error?.message ?? "");
       if (!/tile|ajax|fetch|network/i.test(msg)) return;
-      if (++tileErrors < 4) return;
+      if (++tileErrors < 3) return;
       tileErrors = 0;
       const next = chain[chainIdx++];
       if (!next) { if (!painted) toRaster(); return; }
@@ -268,7 +270,7 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
         setErr(t.basemapFb);
       } catch { toRaster(); }
     });
-    m.on("sourcedata", (e) => { if (e.sourceId === "base" && e.isSourceLoaded) { painted = true; setMapReady(true); } });
+    m.on("sourcedata", (e) => { if (e.sourceId === "base" && e.tile) { painted = true; setMapReady(true); } });
     m.on("load", () => {
       m.resize();
       if (embedded) m.fitBounds([[-17.2, 27.4], [-0.8, 36.2]], { padding: 12, duration: 0 });
@@ -279,7 +281,7 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
     m.on("click", (e) => setPt({ lat: e.lngLat.lat, lon: e.lngLat.lng }));
     m.getCanvas().addEventListener("webglcontextlost", (e) => { e.preventDefault(); toRaster(); });
     // Watchdog: controls rendered but no tile painted within 8s = black map → raster.
-    const watchdog = setTimeout(() => { if (!painted) toRaster(); }, 8000);
+    const watchdog = setTimeout(() => { if (!painted) toRaster(); }, 5000);
     const ro = new ResizeObserver(() => { try { m.resize(); } catch { /* noop */ } });
     if (el.current) ro.observe(el.current);
     return () => { clearTimeout(watchdog); ro.disconnect(); try { m.remove(); } catch { /* noop */ } if (map.current === m) map.current = null; };
@@ -302,20 +304,29 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
         [ESRI_DARK_BASE, ESRI_ATTRIBUTION], [OSM_TILES, OSM_ATTRIBUTION],
         [WIKIMEDIA_TILES, WIKIMEDIA_ATTRIBUTION], [OPENTOPO_TILES, OPENTOPO_ATTRIBUTION],
       ];
+      // Labels/boundaries live in their own pane ABOVE weather overlays, so
+      // satellite/radar never bury place names.
+      if (!m.getPane("labels")) {
+        const pane = m.createPane("labels");
+        pane.style.zIndex = "650";
+        pane.style.pointerEvents = "none";
+      }
+      L.tileLayer(ESRI_DARK_REF, { maxZoom: 16, pane: "labels" }).addTo(m);
       let idx = 0, errors = 0;
       const addBase = () => {
         const [url, attribution] = chain[idx];
         const tl = L.tileLayer(url, { maxZoom: 16, attribution });
-        tl.on("tileload", () => setMapReady(true));
-        tl.on("tileerror", () => {
-          if (++errors < 4) return;
-          errors = 0;
-          if (idx < chain.length - 1) { idx++; tl.remove(); addBase(); setErr(t.basemapFb); }
+        let loaded = false;
+        tl.on("tileload", () => { loaded = true; setMapReady(true); });
+        const fail = () => {
+          if (idx < chain.length - 1) { idx++; errors = 0; tl.remove(); addBase(); setErr(t.basemapFb); }
           else setErr(t.mapFail);
-        });
+        };
+        tl.on("tileerror", () => { if (++errors >= 3) fail(); });
+        // Watchdog: no tile painted within 6 s → next basemap in the chain.
+        setTimeout(() => { if (!loaded && rasterBase.current === tl) fail(); }, 6000);
         tl.addTo(m!);
         rasterBase.current = tl;
-        if (idx === 0) L.tileLayer(ESRI_DARK_REF, { maxZoom: 16, pane: "overlayPane" }).addTo(m!);
       };
       addBase();
       if (embedded) m.fitBounds([[27.4, -17.2], [36.2, -0.8]], { padding: [12, 12] });
@@ -350,7 +361,7 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
       if (!m || !L) return;
       rasterOver.current?.remove(); rasterOver.current = null;
       if (layer === "satellite" && satDate) {
-        rasterOver.current = L.tileLayer(gibsUrl(satKind, satDate), { opacity: 0.95, maxNativeZoom: SAT[satKind].max, maxZoom: 12, attribution: "Imagery courtesy NASA GIBS / EOSDIS" }).addTo(m);
+        rasterOver.current = L.tileLayer(gibsUrl(satKind, satDate), { opacity: 0.9, className: "sat-bright", maxNativeZoom: SAT[satKind].max, maxZoom: 12, attribution: "Imagery courtesy NASA GIBS / EOSDIS" }).addTo(m);
       }
       if (layer === "radar" && radarPath.current) {
         rasterOver.current = L.tileLayer(`https://tilecache.rainviewer.com${radarPath.current}/256/{z}/{x}/{y}/2/1_1.png`, { opacity: 0.78, maxNativeZoom: 7, maxZoom: 12, attribution: "Weather data by RainViewer" }).addTo(m);
@@ -366,11 +377,11 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
       }
       if (layer === "satellite" && satDate) {
         m.addSource("sat", { type: "raster", tiles: [gibsUrl(satKind, satDate)], tileSize: 256, maxzoom: SAT[satKind].max, attribution: "Imagery courtesy NASA GIBS / EOSDIS" });
-        m.addLayer({ id: "sat", type: "raster", source: "sat", paint: { "raster-opacity": 0.95 } });
+        m.addLayer({ id: "sat", type: "raster", source: "sat", paint: { "raster-opacity": 0.9, "raster-brightness-min": 0.18, "raster-contrast": 0.1 } }, m.getLayer("base-ref") ? "base-ref" : undefined);
       }
       if (layer === "radar" && radarPath.current) {
         m.addSource("radar", { type: "raster", tiles: [`https://tilecache.rainviewer.com${radarPath.current}/256/{z}/{x}/{y}/2/1_1.png`], tileSize: 256, maxzoom: 7, attribution: "Weather data by RainViewer" });
-        m.addLayer({ id: "radar", type: "raster", source: "radar", paint: { "raster-opacity": 0.78 } });
+        m.addLayer({ id: "radar", type: "raster", source: "radar", paint: { "raster-opacity": 0.78 } }, m.getLayer("base-ref") ? "base-ref" : undefined);
       }
     };
     if (m.loaded()) apply(); else m.once("load", apply);
@@ -455,7 +466,7 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
     const iso = timesRef.current[Math.max(0, Math.min(timesRef.current.length - 1, Math.round(stateRef.current.hour)))];
     const when = iso ? new Date(`${iso}:00+01:00`) : new Date(); // grid times are Africa/Casablanca (UTC+1)
     const sub = subsolarPoint(when);
-    const maxA = stateRef.current.layer === "satellite" ? 0.32 : 0.3;
+    const maxA = stateRef.current.layer === "satellite" ? 0.16 : 0.3;
     const OW = 200, OH = 150;
     const off = document.createElement("canvas"); off.width = OW; off.height = OH;
     const octx = off.getContext("2d")!;

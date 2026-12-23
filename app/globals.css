@@ -269,3 +269,7 @@ body { background:
   .dock-btn { width: 64px; height: 56px; }
   .dock-label { position: static; translate: none; padding: 0; background: none; border: 0; backdrop-filter: none; opacity: 1; font-size: 9.5px; }
 }
+
+/* Night IR satellite imagery is near-black over cold land; lift it so the
+   layer reads as imagery instead of a black box (Leaflet fallback). */
+.sat-bright { filter: brightness(1.7) contrast(1.05); }

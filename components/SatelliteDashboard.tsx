@@ -94,7 +94,7 @@ export default function SatelliteDashboard() {
     if(!latest){setStatus("جاري البحث عن أحدث صورة متاحة فعلاً…");return;}
     const g=GIBS[layer];
     const url=gibsUrl(g,date);
-    const t=L.tileLayer(url,{opacity,maxNativeZoom:g.max,maxZoom:10,attribution:'Imagery courtesy NASA Global Imagery Browse Services (GIBS)'});
+    const t=L.tileLayer(url,{opacity,className:"sat-bright",maxNativeZoom:g.max,maxZoom:10,attribution:'Imagery courtesy NASA Global Imagery Browse Services (GIBS)'});
     let loaded=false;
     t.on("tileload",()=>{loaded=true;setStatus(`NASA GIBS · ${LAYERS.find(x=>x.id===layer)?.label} · ${date} (UTC date)`);});
     t.on("tileerror",()=>{if(!loaded)setStatus("لا تتوفر بلاطات لهذه الطبقة/التاريخ أو تعذر الوصول إليها؛ جرّب تاريخاً أقدم");});

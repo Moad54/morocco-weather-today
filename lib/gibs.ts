@@ -20,23 +20,25 @@ export const daysAgoUTC = (n: number) => ymdUTC(new Date(Date.now() - n * 864000
 
 const cache = new Map<string, Promise<string | null>>();
 
-/** Most recent date (up to 30 days back) with real GIBS imagery over Morocco (probe tile z5/y12/x15). */
+/** Most recent date (up to 45 days back) with real GIBS imagery over Morocco
+ *  (probe tile z5/y12/x15). GIBS serves 200 blank placeholder tiles (~934 B)
+ *  for missing dates, so require real image bytes — never label a fake date. */
 export function probeGibsLatest(g: GibsLayer): Promise<string | null> {
   const key = g.layer;
   const hit = cache.get(key);
   if (hit) return hit;
-  const p = new Promise<string | null>((resolve) => {
-    let back = 0;
-    const tryNext = () => {
-      if (back > 30) return resolve(null);
+  const p = (async () => {
+    for (let back = 0; back <= 45; back++) {
       const d = daysAgoUTC(back);
-      const img = new Image();
-      img.onload = () => resolve(d);
-      img.onerror = () => { back += 1; tryNext(); };
-      img.src = gibsUrl(g, d).replace("{z}", "5").replace("{y}", "12").replace("{x}", "15");
-    };
-    tryNext();
-  });
+      try {
+        const r = await fetch(gibsUrl(g, d).replace("{z}", "5").replace("{y}", "12").replace("{x}", "15"));
+        if (!r.ok) continue;
+        const blob = await r.blob();
+        if (blob.type.startsWith("image/") && blob.size > 1200) return d;
+      } catch { /* keep probing older dates */ }
+    }
+    return null;
+  })();
   cache.set(key, p);
   return p;
 }
