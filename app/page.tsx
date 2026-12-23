@@ -6,7 +6,7 @@ import { CITIES } from "@/lib/cities";
 import { T } from "@/lib/i18n";
 import { useLang } from "@/lib/useLang";
 import { useTheme } from "@/lib/useTheme";
-import { Forecast, MapLayer, WeatherError, deriveAlerts, fetchAll, kind } from "@/lib/weather";
+import { Forecast, WeatherError, deriveAlerts, fetchAll, kind } from "@/lib/weather";
 import { AlertsCard } from "@/components/AlertsCard";
 import { CitiesPanel } from "@/components/CitiesPanel";
 import { CurrentCard } from "@/components/CurrentCard";
@@ -24,20 +24,8 @@ import { SunCard } from "@/components/SunCard";
 import { ThunderCard } from "@/components/ThunderCard";
 import { DaySel, WeeklyForecast } from "@/components/WeeklyForecast";
 
-const WeatherMap = dynamic(() => import("@/components/WeatherMap"), { ssr: false, loading: () => <div className="skeleton h-[560px]" /> });
+const WindyMap = dynamic(() => import("@/components/WindyMap"), { ssr: false, loading: () => <div className="skeleton h-[600px] sm:h-[640px]" /> });
 
-// Exhaustive switch: every MapLayer is handled, and the `never` check fails the build if a new layer is added without a mapping.
-const layerKey = (l: MapLayer): DockKey | null => {
-  switch (l) {
-    case "cloud": return "clouds";
-    case "sat": return "satellite";
-    case "rain": return "rain";
-    case "wind": return "wind";
-    case "temp": return "temp";
-    case "map": return null;
-    default: { const unreachable: never = l; return unreachable; }
-  }
-};
 
 type Problem = "network" | "rate" | "data";
 
@@ -51,9 +39,7 @@ export default function Page() {
   const [det, setDet] = useState<Detected | null>(null);
   const [manual, setManual] = useState(false);
   const [day, setDay] = useState<DaySel>(0);
-  const [layer, setLayer] = useState<MapLayer>("map");
   const [active, setActive] = useState<DockKey | null>(null);
-  const layerRef = useRef<MapLayer>("map");
   const lockUntil = useRef(0);
   const t = T[lang];
 
@@ -106,11 +92,8 @@ export default function Page() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const changeLayer = useCallback((l: MapLayer) => { layerRef.current = l; setLayer(l); setActive(layerKey(l)); }, []);
 
   const go = useCallback((k: DockKey) => {
-    const layerFor = { clouds: "cloud", satellite: "sat", rain: "rain" } as const;
-    if (k in layerFor) { layerRef.current = layerFor[k as keyof typeof layerFor]; setLayer(layerRef.current); }
     setActive(k);
     lockUntil.current = Date.now() + 900;
     const target = k === "wind" ? "wind" : k === "temp" ? "temperature" : "map";
@@ -124,7 +107,7 @@ export default function Page() {
       if (Date.now() < lockUntil.current) return;
       for (const e of entries) {
         if (!e.isIntersecting) continue;
-        setActive(e.target.id === "wind" ? "wind" : e.target.id === "temperature" ? "temp" : layerKey(layerRef.current));
+        if (e.target.id !== "map") setActive(e.target.id === "wind" ? "wind" : "temp");
       }
     }, { rootMargin: "-45% 0px -45% 0px" });
     ["temperature", "wind", "map"].forEach((id) => { const n = document.getElementById(id); if (n) io.observe(n); });
@@ -178,7 +161,7 @@ export default function Page() {
             <RainChanceChart f={all[idx]} lang={lang} t={t} sel={day} />
 
             <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
-              <div className="min-w-0"><MapBoundary t={t}><WeatherMap all={all} sel={sel} lang={lang} t={t} onPick={pick} layer={layer} onLayer={changeLayer} /></MapBoundary></div>
+              <section id="map" aria-label={t.weatherMap} className="min-w-0"><MapBoundary t={t}><WindyMap lang={lang} t={t} onLang={setLang} embedded /></MapBoundary></section>
               {/* Fixed height below xl so the inner list's h-full resolves and scrolls; on xl it stretches to the map's row height. */}
               <div className="relative h-[480px] xl:h-auto">
                 <div className="h-full xl:absolute xl:inset-0"><CitiesPanel all={all} sel={sel} lang={lang} t={t} onPick={pick} /></div>

@@ -16,6 +16,7 @@ import { GridData, fetchGrid, nowIndex, sampleVar, sampleWindUV } from "@/lib/gr
 import { LangSwitch } from "./LangSwitch";
 import { ESRI_ATTRIBUTION, ESRI_DARK_BASE, ESRI_DARK_REF, OSM_ATTRIBUTION, OSM_TILES } from "@/lib/basemaps";
 import { LocationPanel, Pt } from "./LocationPanel";
+import { nightAlpha, subsolarPoint } from "@/lib/sun";
 
 const ICONS: Record<LayerId, ReactNode> = {
   temp: <Thermometer size={17} />, feels: <Thermometer size={17} />, rain: <CloudRain size={17} />,
@@ -78,10 +79,11 @@ async function fetchAuxGrid(source: "marine" | "air", varName: string, signal: A
 
 interface Hit { name: string; sub?: string; lat: number; lon: number }
 
-export default function WindyMap({ lang, t, onLang }: { lang: Lang; t: Dict; onLang: (l: Lang) => void }) {
+export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: Lang; t: Dict; onLang: (l: Lang) => void; embedded?: boolean }) {
   const el = useRef<HTMLDivElement>(null);
   const fieldCv = useRef<HTMLCanvasElement>(null);
   const partCv = useRef<HTMLCanvasElement>(null);
+  const nightCv = useRef<HTMLCanvasElement>(null);
   const map = useRef<maplibregl.Map | null>(null);
   const marker = useRef<maplibregl.Marker | null>(null);
   const cityMarkers = useRef<maplibregl.Marker[]>([]);
@@ -200,7 +202,7 @@ export default function WindyMap({ lang, t, onLang }: { lang: Lang; t: Dict; onL
         setErr(t.basemapFb);
       } catch { /* keep dark background + honest banner */ }
     });
-    m.on("load", () => m.resize());
+    m.on("load", () => { m.resize(); if (embedded) m.fitBounds([[-17.2, 27.4], [-0.8, 36.2]], { padding: 12, duration: 0 }); });
     m.on("click", (e) => setPt({ lat: e.lngLat.lat, lon: e.lngLat.lng }));
     map.current = m;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) setParticlesOn(false);
@@ -315,6 +317,47 @@ export default function WindyMap({ lang, t, onLang }: { lang: Lang; t: Dict; onL
     return () => { m.off("move", redraw); m.off("resize", redraw); cancelAnimationFrame(raf); };
   }, [drawField, layer, hour, model, loading]);
 
+  // Day/night terminator shading from real solar position at the timeline's valid time
+  const drawNight = useCallback(() => {
+    const m = map.current, cv = nightCv.current;
+    if (!m || !cv) return;
+    const rect = m.getContainer().getBoundingClientRect();
+    if (cv.width !== Math.round(rect.width) || cv.height !== Math.round(rect.height)) {
+      cv.width = Math.round(rect.width); cv.height = Math.round(rect.height);
+    }
+    const ctx = cv.getContext("2d");
+    if (!ctx) return;
+    const iso = timesRef.current[Math.max(0, Math.min(timesRef.current.length - 1, Math.round(stateRef.current.hour)))];
+    const when = iso ? new Date(`${iso}:00+01:00`) : new Date(); // grid times are Africa/Casablanca (UTC+1)
+    const sub = subsolarPoint(when);
+    const maxA = stateRef.current.layer === "satellite" ? 0.55 : 0.34;
+    const OW = 200, OH = 150;
+    const off = document.createElement("canvas"); off.width = OW; off.height = OH;
+    const octx = off.getContext("2d")!;
+    const img = octx.createImageData(OW, OH);
+    for (let j = 0; j < OH; j++) for (let i = 0; i < OW; i++) {
+      const ll = m.unproject([(i / (OW - 1)) * cv.width, (j / (OH - 1)) * cv.height]);
+      const a = nightAlpha(ll.lat, ll.lng, sub) * maxA;
+      if (a <= 0.003) continue;
+      const k = (j * OW + i) * 4;
+      img.data[k] = 2; img.data[k + 1] = 6; img.data[k + 2] = 26; img.data[k + 3] = Math.round(a * 255);
+    }
+    octx.putImageData(img, 0, 0);
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(off, 0, 0, cv.width, cv.height);
+  }, []);
+
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    let raf = 0;
+    const redraw = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(drawNight); };
+    redraw();
+    m.on("move", redraw); m.on("resize", redraw);
+    return () => { m.off("move", redraw); m.off("resize", redraw); cancelAnimationFrame(raf); };
+  }, [drawNight, layer, hour, times, loading]);
+
   // Wind particles
   useEffect(() => {
     const m = map.current, cv = partCv.current;
@@ -362,8 +405,17 @@ export default function WindyMap({ lang, t, onLang }: { lang: Lang; t: Dict; onL
       cityMarkers.current = [];
       const g = grids.current.get(`${model}:main`);
       const zoom = m.getZoom();
+      const rect = m.getContainer().getBoundingClientRect();
+      const placed: { x: number; y: number; w: number; h: number }[] = [];
       CITIES.forEach((c, i) => {
         if (zoom < 5.6 && i >= 21) return;
+        // Collision-aware declutter: major cities first (list order); hide labels
+        // that would overlap an already-placed one or clip at the map edges.
+        const pt2 = m.project([c.lon, c.lat]);
+        const w = zoom >= 5.6 ? 118 : 52, h = 26;
+        if (pt2.x < 34 || pt2.y < 20 || pt2.x > rect.width - 34 || pt2.y > rect.height - 20) return;
+        if (placed.some((b) => Math.abs(b.x - pt2.x) < (b.w + w) / 2 && Math.abs(b.y - pt2.y) < (b.h + h) / 2)) return;
+        placed.push({ x: pt2.x, y: pt2.y, w, h });
         const temp = g ? sampleVar(g, "temperature_2m", hour, c.lat, c.lon) : null;
         const div = document.createElement("div");
         div.className = "pin";
@@ -374,8 +426,8 @@ export default function WindyMap({ lang, t, onLang }: { lang: Lang; t: Dict; onL
       });
     };
     build();
-    m.on("zoomend", build);
-    return () => { m.off("zoomend", build); };
+    m.on("zoomend", build); m.on("moveend", build);
+    return () => { m.off("zoomend", build); m.off("moveend", build); };
   }, [hour, model, lang, loading]);
 
   // Selected point marker
@@ -466,13 +518,20 @@ export default function WindyMap({ lang, t, onLang }: { lang: Lang; t: Dict; onL
   );
 
   return (
-    <div className="absolute inset-0 overflow-hidden bg-[#0b1220]">
+    <div className={embedded ? "relative h-[600px] overflow-hidden rounded-[1.75rem] bg-[#0b1220] sm:h-[640px]" : "absolute inset-0 overflow-hidden bg-[#0b1220]"}>
       <div ref={el} className="absolute inset-0" dir="ltr" />
       <canvas ref={fieldCv} className="pointer-events-none absolute inset-0 z-[5]" aria-hidden />
-      <canvas ref={partCv} className="pointer-events-none absolute inset-0 z-[6]" aria-hidden />
+      <canvas ref={nightCv} className="pointer-events-none absolute inset-0 z-[6]" aria-hidden title={t.nightShade} />
+      <canvas ref={partCv} className="pointer-events-none absolute inset-0 z-[7]" aria-hidden />
 
+      {embedded && (
+        <div className="absolute inset-x-3 top-3 z-10 flex items-center justify-between gap-2">
+          <span className="glass !rounded-full px-4 py-2 text-sm font-semibold">{t.weatherMap} · Windy</span>
+          <Link href="/map" className="glass !rounded-full px-4 py-2 text-sm">{t.viewWide} ✨</Link>
+        </div>
+      )}
       {/* Top bar: back, search, language */}
-      <div className="absolute inset-x-3 top-[calc(env(safe-area-inset-top,0px)+12px)] z-10 flex items-center gap-2">
+      {!embedded && (<div className="absolute inset-x-3 top-[calc(env(safe-area-inset-top,0px)+12px)] z-10 flex items-center gap-2">
         <Link href="/" aria-label={t.back} className="glass grid h-12 w-12 shrink-0 place-items-center !rounded-full"><ArrowLeft size={18} className="rtl:rotate-180" /></Link>
         <div className="relative max-w-md flex-1">
           <Search size={16} className="pointer-events-none absolute start-4 top-1/2 -translate-y-1/2 text-white/50" />
@@ -494,10 +553,10 @@ export default function WindyMap({ lang, t, onLang }: { lang: Lang; t: Dict; onL
           )}
         </div>
         <LangSwitch lang={lang} onLang={onLang} label={t.language} />
-      </div>
+      </div>)}
 
       {/* Status / value chip */}
-      <div className="glass absolute start-3 top-[calc(env(safe-area-inset-top,0px)+72px)] z-10 max-w-[calc(100%-1.5rem)] !rounded-full px-4 py-1.5 text-[11px] text-white/80" role="status">
+      <div className={`glass absolute start-3 ${embedded ? "top-[60px]" : "top-[calc(env(safe-area-inset-top,0px)+72px)]"} z-10 max-w-[calc(100%-1.5rem)] !rounded-full px-4 py-1.5 text-[11px] text-white/80`} role="status">
         {loading ? t.loading : err ? (
           <span className="text-orange-300">{err}{" "}
             <button type="button" className="underline" onClick={() => { setLoading(true); ensureGrid("temp", model, true); ensureGrid(layer, model, true); }}>{t.retry}</button>
@@ -518,10 +577,10 @@ export default function WindyMap({ lang, t, onLang }: { lang: Lang; t: Dict; onL
 
       {/* Layer menu: side panel on desktop, toggle sheet on mobile */}
       <button type="button" aria-label={t.layerMenu} aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}
-        className="glass absolute end-3 top-[calc(env(safe-area-inset-top,0px)+72px)] z-10 grid h-12 w-12 place-items-center !rounded-full lg:hidden">
+        className={`glass absolute end-3 ${embedded ? "top-[60px]" : "top-[calc(env(safe-area-inset-top,0px)+72px)] lg:hidden"} z-10 grid h-12 w-12 place-items-center !rounded-full`}>
         <Layers size={20} />
       </button>
-      <aside className={`${menuOpen ? "block" : "hidden"} glass absolute end-3 top-[calc(env(safe-area-inset-top,0px)+132px)] z-10 max-h-[calc(100dvh-280px)] w-[calc(100%-1.5rem)] max-w-xs overflow-y-auto p-3 lg:top-[calc(env(safe-area-inset-top,0px)+72px)] lg:block`} aria-label={t.layerMenu}>
+      <aside className={`${menuOpen ? "block" : "hidden"} glass absolute end-3 ${embedded ? "top-[120px] max-h-[calc(100%-220px)]" : "top-[calc(env(safe-area-inset-top,0px)+132px)] max-h-[calc(100dvh-280px)] lg:top-[calc(env(safe-area-inset-top,0px)+72px)] lg:block"} z-10 w-[calc(100%-1.5rem)] max-w-xs overflow-y-auto p-3`} aria-label={t.layerMenu}>
         <p className="mb-2 px-1 text-xs font-semibold uppercase tracking-wide text-white/55">{t.layerMenu}</p>
         {layerButtons}
         {layer === "satellite" && (
@@ -553,7 +612,7 @@ export default function WindyMap({ lang, t, onLang }: { lang: Lang; t: Dict; onL
 
       {/* Legend */}
       {def.scale.length > 0 && (
-        <div className="glass absolute bottom-[calc(env(safe-area-inset-bottom,0px)+104px)] start-3 z-10 w-44 !rounded-2xl px-3 py-2 lg:bottom-[calc(env(safe-area-inset-bottom,0px)+116px)]" dir="ltr">
+        <div className={`glass absolute ${embedded ? "bottom-[92px]" : "bottom-[calc(env(safe-area-inset-bottom,0px)+104px)]"} start-3 z-10 w-44 !rounded-2xl px-3 py-2 ${embedded ? "" : "lg:bottom-[calc(env(safe-area-inset-bottom,0px)+116px)]"}`} dir="ltr">
           <div className="h-2 rounded-full" style={{ background: legendGradient }} />
           <div className="mt-1 flex justify-between text-[10px] text-white/70">
             <span>{def.legendMin}</span><span>{def.unit}</span><span>{def.legendMax}</span>
@@ -563,13 +622,13 @@ export default function WindyMap({ lang, t, onLang }: { lang: Lang; t: Dict; onL
 
       {/* Point forecast panel */}
       {pt && (
-        <div className="absolute inset-x-3 bottom-[calc(env(safe-area-inset-bottom,0px)+104px)] z-10 lg:inset-x-auto lg:bottom-[calc(env(safe-area-inset-bottom,0px)+116px)] lg:end-3 lg:top-[calc(env(safe-area-inset-top,0px)+72px)] lg:w-96 lg:max-h-none">
+        <div className={`absolute inset-x-3 ${embedded ? "bottom-[92px]" : "bottom-[calc(env(safe-area-inset-bottom,0px)+104px)] lg:inset-x-auto lg:bottom-[calc(env(safe-area-inset-bottom,0px)+116px)] lg:end-3 lg:top-[calc(env(safe-area-inset-top,0px)+72px)] lg:w-96 lg:max-h-none"} z-10`}>
           <LocationPanel pt={pt} lang={lang} t={t} model={model} onClose={() => setPt(null)} />
         </div>
       )}
 
       {/* Timeline */}
-      <div className="glass absolute inset-x-3 bottom-[calc(env(safe-area-inset-bottom,0px)+12px)] z-10 flex items-center gap-2 !rounded-full px-3 py-2 lg:inset-x-6" dir="ltr">
+      <div className={`glass absolute inset-x-3 ${embedded ? "bottom-3" : "bottom-[calc(env(safe-area-inset-bottom,0px)+12px)] lg:inset-x-6"} z-10 flex items-center gap-2 !rounded-full px-3 py-2`} dir="ltr">
         <button type="button" aria-label={playing ? t.tlPause : t.tlPlay} onClick={() => setPlaying((v) => !v)}
           className="chip grid h-11 w-11 shrink-0 place-items-center">
           {playing ? <Pause size={18} /> : <Play size={18} />}
