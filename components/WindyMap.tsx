@@ -2,6 +2,8 @@
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import "leaflet/dist/leaflet.css";
+import type * as Leaflet from "leaflet";
 import Link from "next/link";
 import {
   ArrowLeft, ChevronLeft, ChevronRight, Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow,
@@ -14,7 +16,7 @@ import { num, weekday } from "@/lib/format";
 import { LAYERS, LayerId, MODELS, ModelId, colorAt, cssColor, layerDef } from "@/lib/layers";
 import { GridData, fetchGrid, nowIndex, sampleVar, sampleWindUV } from "@/lib/grid";
 import { LangSwitch } from "./LangSwitch";
-import { ESRI_ATTRIBUTION, ESRI_DARK_BASE, ESRI_DARK_REF, OSM_ATTRIBUTION, OSM_TILES } from "@/lib/basemaps";
+import { ESRI_ATTRIBUTION, ESRI_DARK_BASE, ESRI_DARK_REF, OPENTOPO_ATTRIBUTION, OPENTOPO_TILES, OSM_ATTRIBUTION, OSM_TILES, WIKIMEDIA_ATTRIBUTION, WIKIMEDIA_TILES } from "@/lib/basemaps";
 import { LocationPanel, Pt } from "./LocationPanel";
 import { nightAlpha, subsolarPoint } from "@/lib/sun";
 
@@ -36,12 +38,14 @@ const SAT: Record<SatKind, { layer: string; ext: string; max: number }> = {
 const gibsUrl = (k: SatKind, date: string) =>
   `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${SAT[k].layer}/default/${date}/GoogleMapsCompatible_Level${SAT[k].max}/{z}/{y}/{x}.${SAT[k].ext}`;
 
-/** Find the most recent date (up to 21 days back) for which GIBS actually has imagery. */
+/** Find the most recent date (up to 45 days back) for which GIBS actually has imagery.
+ *  GIBS daily products can lag ~3 weeks (verified 2026-12-23: newest = 2026-12-02),
+ *  so a short probe window finds nothing and the satellite layer paints black. */
 function probeSatDate(kind: SatKind): Promise<string | null> {
   return new Promise((resolve) => {
-    let back = 1;
+    let back = 0;
     const tryNext = () => {
-      if (back > 21) return resolve(null);
+      if (back > 45) return resolve(null);
       const d = new Date(Date.now() - back * 86400000).toISOString().slice(0, 10);
       const img = new Image();
       img.onload = () => resolve(d);
@@ -79,19 +83,40 @@ async function fetchAuxGrid(source: "marine" | "air", varName: string, signal: A
 
 interface Hit { name: string; sub?: string; lat: number; lon: number }
 
+/** True only if this device/browser can really create a WebGL context (some Android phones/WebViews cannot, or blocklist the GPU — MapLibre then paints a black canvas while DOM controls still show). */
+function webglWorks(): boolean {
+  try {
+    const c = document.createElement("canvas");
+    const gl = (c.getContext("webgl2") || c.getContext("webgl") || c.getContext("experimental-webgl")) as WebGLRenderingContext | null;
+    if (!gl) return false;
+    const ext = gl.getExtension("WEBGL_lose_context");
+    ext?.loseContext();
+    return true;
+  } catch { return false; }
+}
+
 export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: Lang; t: Dict; onLang: (l: Lang) => void; embedded?: boolean }) {
   const el = useRef<HTMLDivElement>(null);
   const fieldCv = useRef<HTMLCanvasElement>(null);
   const partCv = useRef<HTMLCanvasElement>(null);
   const nightCv = useRef<HTMLCanvasElement>(null);
   const map = useRef<maplibregl.Map | null>(null);
-  const marker = useRef<maplibregl.Marker | null>(null);
-  const cityMarkers = useRef<maplibregl.Marker[]>([]);
+  const lmap = useRef<Leaflet.Map | null>(null);
+  const leaflet = useRef<typeof Leaflet | null>(null);
+  const rasterBase = useRef<Leaflet.TileLayer | null>(null);
+  const rasterOver = useRef<Leaflet.TileLayer | null>(null);
+  const engineRef = useRef<"gl" | "raster">("gl");
+  const marker = useRef<{ remove: () => void } | null>(null);
+  const cityMarkers = useRef<{ remove: () => void }[]>([]);
   const grids = useRef(new Map<string, GridData>());
   const stateRef = useRef({ layer: "temp" as LayerId, hour: 0, model: "best_match" as ModelId, particles: true });
   const timesRef = useRef<string[]>([]);
 
-  const [layer, setLayer] = useState<LayerId>("temp");
+  // Home (embedded) opens on the satellite map, as Oscar asked; full-screen opens on temperature.
+  const [layer, setLayer] = useState<LayerId>(embedded ? "satellite" : "temp");
+  const [engine, setEngine] = useState<"gl" | "raster">("gl");
+  const [mapReady, setMapReady] = useState(false);
+  const [viewTick, setViewTick] = useState(0);
   const [model, setModel] = useState<ModelId>("best_match");
   const [hour, setHour] = useState(0);
   const [nowH, setNowH] = useState(0);
@@ -101,7 +126,13 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
   const [particlesOn, setParticlesOn] = useState(true);
   const [pt, setPt] = useState<Pt | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [satKind, setSatKind] = useState<SatKind>("true");
+  // Day = true color, night = infrared (auto by Morocco local time; user can switch).
+  const [satKind, setSatKind] = useState<SatKind>(() => {
+    try {
+      const h = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hour12: false, timeZone: "Africa/Casablanca" }).format(new Date()));
+      return h >= 6 && h < 19 ? "true" : "ir";
+    } catch { return "true"; }
+  });
   const [satDate, setSatDate] = useState<string | null>(null);
   const [radarTime, setRadarTime] = useState<number | null>(null);
   const [err, setErr] = useState("");
@@ -164,9 +195,32 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
     }
   }, [t.dataUnavailable]);
 
-  // Map init
+  // Engine-agnostic projection helpers (MapLibre GL or Leaflet raster fallback).
+  const project = useCallback((lon: number, lat: number) => {
+    if (engineRef.current === "raster" && lmap.current) {
+      const p = lmap.current.latLngToContainerPoint([lat, lon]); return { x: p.x, y: p.y };
+    }
+    return map.current ? map.current.project([lon, lat]) : { x: 0, y: 0 };
+  }, []);
+  const unproject = useCallback((x: number, y: number) => {
+    if (engineRef.current === "raster" && lmap.current) {
+      const ll = lmap.current.containerPointToLatLng([x, y]); return { lat: ll.lat, lng: ll.lng };
+    }
+    return map.current ? map.current.unproject([x, y]) : { lat: 0, lng: 0 };
+  }, []);
+  const zoomNow = useCallback(() => (engineRef.current === "raster" ? lmap.current?.getZoom() : map.current?.getZoom()) ?? 5.4, []);
+  const centerNow = useCallback(() => {
+    if (engineRef.current === "raster" && lmap.current) { const c = lmap.current.getCenter(); return { lat: c.lat, lng: c.lng }; }
+    return map.current?.getCenter() ?? { lat: 31.8, lng: -7.5 };
+  }, []);
+  const rectNow = useCallback(() => el.current?.getBoundingClientRect() ?? { width: 0, height: 0 }, []);
+
+  // Map init: MapLibre when WebGL truly works; otherwise (or if tiles never paint)
+  // automatic Leaflet raster fallback — the user must never see a black canvas.
   useEffect(() => {
-    if (!el.current || map.current) return;
+    if (!el.current || map.current || lmap.current) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) setParticlesOn(false);
+    if (!webglWorks()) { engineRef.current = "raster"; setEngine("raster"); return; }
     let m: maplibregl.Map;
     try {
       m = new maplibregl.Map({
@@ -186,28 +240,95 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
         },
       });
     } catch {
-      setErr(t.mapFail);
+      engineRef.current = "raster"; setEngine("raster");
       return;
     }
-    // If Esri tiles fail on this network/device, fall back once to plain OSM raster tiles.
-    let fellBack = false;
+    map.current = m;
+    let painted = false;
+    const toRaster = () => {
+      if (engineRef.current === "raster") return;
+      engineRef.current = "raster";
+      try { m.remove(); } catch { /* already gone */ }
+      map.current = null;
+      if (el.current) el.current.innerHTML = "";
+      setMapReady(false);
+      setEngine("raster");
+    };
+    // Basemap fallback chain inside GL: Esri → OSM → Wikimedia → OpenTopoMap.
+    const chain: [string, string][] = [[OSM_TILES, OSM_ATTRIBUTION], [WIKIMEDIA_TILES, WIKIMEDIA_ATTRIBUTION], [OPENTOPO_TILES, OPENTOPO_ATTRIBUTION]];
+    let chainIdx = 0, tileErrors = 0;
     m.on("error", (e) => {
       const msg = String((e as { error?: { message?: string } }).error?.message ?? "");
-      if (fellBack || !/tile|ajax|fetch|network/i.test(msg)) return;
-      fellBack = true;
+      if (!/tile|ajax|fetch|network/i.test(msg)) return;
+      if (++tileErrors < 4) return;
+      tileErrors = 0;
+      const next = chain[chainIdx++];
+      if (!next) { if (!painted) toRaster(); return; }
       try {
         for (const id of ["base-ref", "base"]) { if (m.getLayer(id)) m.removeLayer(id); if (m.getSource(id)) m.removeSource(id); }
-        m.addSource("base", { type: "raster", tiles: [OSM_TILES], tileSize: 256, attribution: OSM_ATTRIBUTION });
+        m.addSource("base", { type: "raster", tiles: [next[0]], tileSize: 256, attribution: next[1] });
         m.addLayer({ id: "base", type: "raster", source: "base" }, m.getStyle().layers[0]?.id);
         setErr(t.basemapFb);
-      } catch { /* keep dark background + honest banner */ }
+      } catch { toRaster(); }
     });
-    m.on("load", () => { m.resize(); if (embedded) m.fitBounds([[-17.2, 27.4], [-0.8, 36.2]], { padding: 12, duration: 0 }); });
+    m.on("sourcedata", (e) => { if (e.sourceId === "base" && e.isSourceLoaded) { painted = true; setMapReady(true); } });
+    m.on("load", () => {
+      m.resize();
+      if (embedded) m.fitBounds([[-17.2, 27.4], [-0.8, 36.2]], { padding: 12, duration: 0 });
+      setViewTick((n) => n + 1);
+    });
+    m.on("moveend", () => setViewTick((n) => n + 1));
+    m.on("resize", () => setViewTick((n) => n + 1));
     m.on("click", (e) => setPt({ lat: e.lngLat.lat, lon: e.lngLat.lng }));
-    map.current = m;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) setParticlesOn(false);
-    return () => { m.remove(); map.current = null; };
+    m.getCanvas().addEventListener("webglcontextlost", (e) => { e.preventDefault(); toRaster(); });
+    // Watchdog: controls rendered but no tile painted within 8s = black map → raster.
+    const watchdog = setTimeout(() => { if (!painted) toRaster(); }, 8000);
+    const ro = new ResizeObserver(() => { try { m.resize(); } catch { /* noop */ } });
+    if (el.current) ro.observe(el.current);
+    return () => { clearTimeout(watchdog); ro.disconnect(); try { m.remove(); } catch { /* noop */ } if (map.current === m) map.current = null; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Leaflet raster fallback engine (no WebGL needed; same overlays/markers/timeline).
+  useEffect(() => {
+    if (engine !== "raster" || !el.current || lmap.current) return;
+    let dead = false;
+    let m: Leaflet.Map | null = null;
+    import("leaflet").then((mod) => {
+      if (dead || !el.current) return;
+      const L = mod.default ?? (mod as unknown as typeof Leaflet);
+      leaflet.current = L;
+      el.current.innerHTML = "";
+      m = L.map(el.current, { center: [31.8, -7.5], zoom: 5, minZoom: 3, maxZoom: 12, zoomControl: false, attributionControl: true });
+      lmap.current = m;
+      const chain: [string, string][] = [
+        [ESRI_DARK_BASE, ESRI_ATTRIBUTION], [OSM_TILES, OSM_ATTRIBUTION],
+        [WIKIMEDIA_TILES, WIKIMEDIA_ATTRIBUTION], [OPENTOPO_TILES, OPENTOPO_ATTRIBUTION],
+      ];
+      let idx = 0, errors = 0;
+      const addBase = () => {
+        const [url, attribution] = chain[idx];
+        const tl = L.tileLayer(url, { maxZoom: 16, attribution });
+        tl.on("tileload", () => setMapReady(true));
+        tl.on("tileerror", () => {
+          if (++errors < 4) return;
+          errors = 0;
+          if (idx < chain.length - 1) { idx++; tl.remove(); addBase(); setErr(t.basemapFb); }
+          else setErr(t.mapFail);
+        });
+        tl.addTo(m!);
+        rasterBase.current = tl;
+        if (idx === 0) L.tileLayer(ESRI_DARK_REF, { maxZoom: 16, pane: "overlayPane" }).addTo(m!);
+      };
+      addBase();
+      if (embedded) m.fitBounds([[27.4, -17.2], [36.2, -0.8]], { padding: [12, 12] });
+      m.on("click", (e: Leaflet.LeafletMouseEvent) => setPt({ lat: e.latlng.lat, lon: e.latlng.lng }));
+      m.on("moveend zoomend resize", () => setViewTick((n) => n + 1));
+      setTimeout(() => { m?.invalidateSize(); setViewTick((n) => n + 1); }, 60);
+    }).catch(() => setErr(t.mapFail));
+    return () => { dead = true; m?.remove(); if (lmap.current === m) lmap.current = null; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [engine]);
 
   // Initial + layer/model data
   useEffect(() => { setLoading(true); ensureGrid("temp", model); }, [model, ensureGrid]);
@@ -225,8 +346,20 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
     return () => clearInterval(id);
   }, [ensureGrid]);
 
-  // Satellite / radar raster layers inside MapLibre
+  // Satellite / radar raster layers (MapLibre source or Leaflet tile layer)
   useEffect(() => {
+    if (engine === "raster") {
+      const m = lmap.current, L = leaflet.current;
+      if (!m || !L) return;
+      rasterOver.current?.remove(); rasterOver.current = null;
+      if (layer === "satellite" && satDate) {
+        rasterOver.current = L.tileLayer(gibsUrl(satKind, satDate), { opacity: 0.95, maxNativeZoom: SAT[satKind].max, maxZoom: 12, attribution: "Imagery courtesy NASA GIBS / EOSDIS" }).addTo(m);
+      }
+      if (layer === "radar" && radarPath.current) {
+        rasterOver.current = L.tileLayer(`https://tilecache.rainviewer.com${radarPath.current}/256/{z}/{x}/{y}/2/1_1.png`, { opacity: 0.78, maxNativeZoom: 7, maxZoom: 12, attribution: "Weather data by RainViewer" }).addTo(m);
+      }
+      return;
+    }
     const m = map.current;
     if (!m) return;
     const apply = () => {
@@ -236,7 +369,7 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
       }
       if (layer === "satellite" && satDate) {
         m.addSource("sat", { type: "raster", tiles: [gibsUrl(satKind, satDate)], tileSize: 256, maxzoom: SAT[satKind].max, attribution: "Imagery courtesy NASA GIBS / EOSDIS" });
-        m.addLayer({ id: "sat", type: "raster", source: "sat", paint: { "raster-opacity": 0.92 } });
+        m.addLayer({ id: "sat", type: "raster", source: "sat", paint: { "raster-opacity": 0.95 } });
       }
       if (layer === "radar" && radarPath.current) {
         m.addSource("radar", { type: "raster", tiles: [`https://tilecache.rainviewer.com${radarPath.current}/256/{z}/{x}/{y}/2/1_1.png`], tileSize: 256, maxzoom: 7, attribution: "Weather data by RainViewer" });
@@ -244,7 +377,7 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
       }
     };
     if (m.loaded()) apply(); else m.once("load", apply);
-  }, [layer, satKind, satDate, radarTime]);
+  }, [layer, satKind, satDate, radarTime, engine, mapReady]);
 
   const radarPath = useRef<string | null>(null);
   useEffect(() => {
@@ -268,11 +401,11 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
 
   // Color field overlay
   const drawField = useCallback(() => {
-    const m = map.current, cv = fieldCv.current;
-    if (!m || !cv) return;
+    const cv = fieldCv.current;
+    if (!cv || (!map.current && !lmap.current)) return;
     const { layer: l, hour: h, model: md } = stateRef.current;
     const d = layerDef(l);
-    const rect = m.getContainer().getBoundingClientRect();
+    const rect = rectNow();
     if (cv.width !== Math.round(rect.width) || cv.height !== Math.round(rect.height)) {
       cv.width = Math.round(rect.width); cv.height = Math.round(rect.height);
     }
@@ -298,30 +431,25 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
       }
     }
     octx.putImageData(img, 0, 0);
-    const nw = m.project([g.lon0, g.lat1]), se = m.project([g.lon1, g.lat0]);
+    const nw = project(g.lon0, g.lat1), se = project(g.lon1, g.lat0);
     ctx.imageSmoothingEnabled = true;
     ctx.globalAlpha = l === "clouds" || l === "fog" ? 0.95 : 0.8;
     ctx.drawImage(off, nw.x, nw.y, se.x - nw.x, se.y - nw.y);
     ctx.globalAlpha = 1;
-    const c = m.getCenter();
+    const c = centerNow();
     setCenterVal(sampleVar(g, d.var, h, c.lat, c.lng));
-  }, [gridFor]);
+  }, [gridFor, project, centerNow, rectNow]);
 
   useEffect(() => {
-    const m = map.current;
-    if (!m) return;
-    let raf = 0;
-    const redraw = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(drawField); };
-    redraw();
-    m.on("move", redraw); m.on("resize", redraw);
-    return () => { m.off("move", redraw); m.off("resize", redraw); cancelAnimationFrame(raf); };
-  }, [drawField, layer, hour, model, loading]);
+    const raf = requestAnimationFrame(drawField);
+    return () => cancelAnimationFrame(raf);
+  }, [drawField, layer, hour, model, loading, viewTick, engine, mapReady]);
 
   // Day/night terminator shading from real solar position at the timeline's valid time
   const drawNight = useCallback(() => {
-    const m = map.current, cv = nightCv.current;
-    if (!m || !cv) return;
-    const rect = m.getContainer().getBoundingClientRect();
+    const cv = nightCv.current;
+    if (!cv || (!map.current && !lmap.current)) return;
+    const rect = rectNow();
     if (cv.width !== Math.round(rect.width) || cv.height !== Math.round(rect.height)) {
       cv.width = Math.round(rect.width); cv.height = Math.round(rect.height);
     }
@@ -330,13 +458,13 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
     const iso = timesRef.current[Math.max(0, Math.min(timesRef.current.length - 1, Math.round(stateRef.current.hour)))];
     const when = iso ? new Date(`${iso}:00+01:00`) : new Date(); // grid times are Africa/Casablanca (UTC+1)
     const sub = subsolarPoint(when);
-    const maxA = stateRef.current.layer === "satellite" ? 0.55 : 0.34;
+    const maxA = stateRef.current.layer === "satellite" ? 0.32 : 0.3;
     const OW = 200, OH = 150;
     const off = document.createElement("canvas"); off.width = OW; off.height = OH;
     const octx = off.getContext("2d")!;
     const img = octx.createImageData(OW, OH);
     for (let j = 0; j < OH; j++) for (let i = 0; i < OW; i++) {
-      const ll = m.unproject([(i / (OW - 1)) * cv.width, (j / (OH - 1)) * cv.height]);
+      const ll = unproject((i / (OW - 1)) * cv.width, (j / (OH - 1)) * cv.height);
       const a = nightAlpha(ll.lat, ll.lng, sub) * maxA;
       if (a <= 0.003) continue;
       const k = (j * OW + i) * 4;
@@ -346,29 +474,24 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
     ctx.clearRect(0, 0, cv.width, cv.height);
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(off, 0, 0, cv.width, cv.height);
-  }, []);
+  }, [unproject, rectNow]);
 
   useEffect(() => {
-    const m = map.current;
-    if (!m) return;
-    let raf = 0;
-    const redraw = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(drawNight); };
-    redraw();
-    m.on("move", redraw); m.on("resize", redraw);
-    return () => { m.off("move", redraw); m.off("resize", redraw); cancelAnimationFrame(raf); };
-  }, [drawNight, layer, hour, times, loading]);
+    const raf = requestAnimationFrame(drawNight);
+    return () => cancelAnimationFrame(raf);
+  }, [drawNight, layer, hour, times, loading, viewTick, engine, mapReady]);
 
   // Wind particles
   useEffect(() => {
-    const m = map.current, cv = partCv.current;
-    if (!m || !cv || !particlesOn) return;
+    const cv = partCv.current;
+    if (!cv || !particlesOn || (!map.current && !lmap.current)) return;
     const ctx = cv.getContext("2d");
     if (!ctx) return;
     const count = window.innerWidth < 640 ? 800 : 1500;
     const ps = Array.from({ length: count }, () => ({ x: 0, y: 0, age: 0, max: 0 }));
     let w = 0, h = 0, raf = 0;
     const respawn = (p: (typeof ps)[number]) => { p.x = Math.random() * w; p.y = Math.random() * h; p.age = 0; p.max = 50 + Math.random() * 90; };
-    const size = () => { const r = m.getContainer().getBoundingClientRect(); w = cv.width = Math.round(r.width); h = cv.height = Math.round(r.height); ps.forEach(respawn); };
+    const size = () => { const r = rectNow(); w = cv.width = Math.round(r.width); h = cv.height = Math.round(r.height); ps.forEach(respawn); };
     size();
     const frame = () => {
       const g = grids.current.get(`${stateRef.current.model}:main`);
@@ -377,9 +500,9 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
       ctx.globalCompositeOperation = "source-over";
       ctx.lineWidth = 1.3; ctx.lineCap = "round";
       if (g) {
-        const k = 0.045 * Math.pow(2, (m.getZoom() - 5) * 0.55);
+        const k = 0.045 * Math.pow(2, (zoomNow() - 5) * 0.55);
         for (const p of ps) {
-          const ll = m.unproject([p.x, p.y]);
+          const ll = unproject(p.x, p.y);
           const v = sampleWindUV(g, stateRef.current.hour, ll.lat, ll.lng);
           if (!v || ++p.age > p.max) { respawn(p); continue; }
           const sp = Math.hypot(v[0], v[1]);
@@ -392,55 +515,55 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
-    m.on("resize", size);
-    return () => { cancelAnimationFrame(raf); m.off("resize", size); ctx.clearRect(0, 0, w, h); };
-  }, [particlesOn, loading]);
+    window.addEventListener("resize", size);
+    return () => { cancelAnimationFrame(raf); window.removeEventListener("resize", size); ctx.clearRect(0, 0, w, h); };
+  }, [particlesOn, loading, engine, mapReady, unproject, zoomNow, rectNow]);
 
-  // City markers with live (timeline) temperature
+  // City markers with live (timeline) temperature (both engines)
   useEffect(() => {
-    const m = map.current;
-    if (!m) return;
-    const build = () => {
-      cityMarkers.current.forEach((mk) => mk.remove());
-      cityMarkers.current = [];
-      const g = grids.current.get(`${model}:main`);
-      const zoom = m.getZoom();
-      const rect = m.getContainer().getBoundingClientRect();
-      const placed: { x: number; y: number; w: number; h: number }[] = [];
-      CITIES.forEach((c, i) => {
-        if (zoom < 5.6 && i >= 21) return;
-        // Collision-aware declutter: major cities first (list order); hide labels
-        // that would overlap an already-placed one or clip at the map edges.
-        const pt2 = m.project([c.lon, c.lat]);
-        const w = zoom >= 5.6 ? 118 : 52, h = 26;
-        if (pt2.x < 34 || pt2.y < 20 || pt2.x > rect.width - 34 || pt2.y > rect.height - 20) return;
-        if (placed.some((b) => Math.abs(b.x - pt2.x) < (b.w + w) / 2 && Math.abs(b.y - pt2.y) < (b.h + h) / 2)) return;
-        placed.push({ x: pt2.x, y: pt2.y, w, h });
-        const temp = g ? sampleVar(g, "temperature_2m", hour, c.lat, c.lon) : null;
-        const div = document.createElement("div");
-        div.className = "pin";
-        div.innerHTML = `<b dir="ltr">${temp == null ? "–" : `${Math.round(temp)}°`}</b>${zoom >= 5.6 ? `<span class="pin-name">${cityName(c, lang)}</span>` : ""}`;
-        div.style.cursor = "pointer";
-        div.addEventListener("click", (e) => { e.stopPropagation(); setPt({ lat: c.lat, lon: c.lon, label: cityName(c, lang) }); });
-        cityMarkers.current.push(new maplibregl.Marker({ element: div }).setLngLat([c.lon, c.lat]).addTo(m));
-      });
-    };
-    build();
-    m.on("zoomend", build); m.on("moveend", build);
-    return () => { m.off("zoomend", build); m.off("moveend", build); };
-  }, [hour, model, lang, loading]);
+    if (!map.current && !lmap.current) return;
+    cityMarkers.current.forEach((mk) => mk.remove());
+    cityMarkers.current = [];
+    const g = grids.current.get(`${model}:main`);
+    const zoom = zoomNow();
+    const rect = rectNow();
+    const placed: { x: number; y: number; w: number; h: number }[] = [];
+    CITIES.forEach((c, i) => {
+      if (zoom < 5.6 && i >= 21) return;
+      const pt2 = project(c.lon, c.lat);
+      const w = zoom >= 5.6 ? 118 : 52, h = 26;
+      if (pt2.x < 34 || pt2.y < 20 || pt2.x > rect.width - 34 || pt2.y > rect.height - 20) return;
+      if (placed.some((b) => Math.abs(b.x - pt2.x) < (b.w + w) / 2 && Math.abs(b.y - pt2.y) < (b.h + h) / 2)) return;
+      placed.push({ x: pt2.x, y: pt2.y, w, h });
+      const temp = g ? sampleVar(g, "temperature_2m", hour, c.lat, c.lon) : null;
+      const div = document.createElement("div");
+      div.className = "pin";
+      div.innerHTML = `<b dir="ltr">${temp == null ? "–" : `${Math.round(temp)}°`}</b>${zoom >= 5.6 ? `<span class="pin-name">${cityName(c, lang)}</span>` : ""}`;
+      div.style.cursor = "pointer";
+      div.addEventListener("click", (e) => { e.stopPropagation(); setPt({ lat: c.lat, lon: c.lon, label: cityName(c, lang) }); });
+      if (engineRef.current === "raster" && lmap.current && leaflet.current) {
+        const L = leaflet.current;
+        const mk = L.marker([c.lat, c.lon], { icon: L.divIcon({ className: "", html: div, iconSize: [w, h], iconAnchor: [w / 2, h / 2] }) }).addTo(lmap.current);
+        cityMarkers.current.push(mk);
+      } else if (map.current) {
+        cityMarkers.current.push(new maplibregl.Marker({ element: div }).setLngLat([c.lon, c.lat]).addTo(map.current));
+      }
+    });
+  }, [hour, model, lang, loading, viewTick, engine, mapReady, project, zoomNow, rectNow]);
 
   // Selected point marker
   useEffect(() => {
-    const m = map.current;
-    if (!m) return;
     marker.current?.remove(); marker.current = null;
-    if (pt) {
-      const div = document.createElement("div");
-      div.style.cssText = "width:16px;height:16px;border-radius:50%;background:#2f8bff;border:2px solid #8ec5ff;box-shadow:0 0 14px #2f8bff";
-      marker.current = new maplibregl.Marker({ element: div }).setLngLat([pt.lon, pt.lat]).addTo(m);
+    if (!pt) return;
+    const div = document.createElement("div");
+    div.style.cssText = "width:16px;height:16px;border-radius:50%;background:#2f8bff;border:2px solid #8ec5ff;box-shadow:0 0 14px #2f8bff";
+    if (engineRef.current === "raster" && lmap.current && leaflet.current) {
+      const L = leaflet.current;
+      marker.current = L.marker([pt.lat, pt.lon], { icon: L.divIcon({ className: "", html: div, iconSize: [16, 16], iconAnchor: [8, 8] }) }).addTo(lmap.current);
+    } else if (map.current) {
+      marker.current = new maplibregl.Marker({ element: div }).setLngLat([pt.lon, pt.lat]).addTo(map.current);
     }
-  }, [pt]);
+  }, [pt, engine, mapReady]);
 
   // Timeline playback
   useEffect(() => {
@@ -482,7 +605,8 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
   }, [q, lang, t.morocco]);
 
   const go = (lat: number, lon: number, label?: string) => {
-    map.current?.flyTo({ center: [lon, lat], zoom: Math.max(map.current.getZoom(), 8), duration: 1200 });
+    if (engineRef.current === "raster") lmap.current?.flyTo([lat, lon], Math.max(zoomNow(), 8), { duration: 1.2 });
+    else map.current?.flyTo({ center: [lon, lat], zoom: Math.max(zoomNow(), 8), duration: 1200 });
     setPt({ lat, lon, label }); setSearchOpen(false); setQ("");
   };
   const locate = () => {
@@ -520,10 +644,19 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
   return (
     <div className={embedded ? "relative h-[600px] overflow-hidden rounded-[1.75rem] bg-[#0b1220] sm:h-[640px]" : "absolute inset-0 overflow-hidden bg-[#0b1220]"}>
       <div ref={el} className="absolute inset-0" dir="ltr" />
-      <canvas ref={fieldCv} className="pointer-events-none absolute inset-0 z-[5]" aria-hidden />
-      <canvas ref={nightCv} className="pointer-events-none absolute inset-0 z-[6]" aria-hidden title={t.nightShade} />
-      <canvas ref={partCv} className="pointer-events-none absolute inset-0 z-[7]" aria-hidden />
+      <canvas ref={fieldCv} className="pointer-events-none absolute inset-0 z-[5] h-full w-full" aria-hidden />
+      <canvas ref={nightCv} className="pointer-events-none absolute inset-0 z-[6] h-full w-full" aria-hidden title={t.nightShade} />
+      <canvas ref={partCv} className="pointer-events-none absolute inset-0 z-[7] h-full w-full" aria-hidden />
 
+      {!mapReady && (
+        <div className="absolute inset-0 z-[8] grid place-items-center bg-[#0b1220]" role="status">
+          <div className="text-center">
+            <div className="skeleton mx-auto mb-3 h-10 w-10 !rounded-full" />
+            <p className="text-sm text-white/70">{t.loading}</p>
+            {err && <button type="button" className="chip mt-3 px-4 py-2 text-sm" onClick={() => window.location.reload()}>{t.retry}</button>}
+          </div>
+        </div>
+      )}
       {embedded && (
         <div className="absolute inset-x-3 top-3 z-10 flex items-center justify-between gap-2">
           <span className="glass !rounded-full px-4 py-2 text-sm font-semibold">{t.weatherMap} · Windy</span>
@@ -556,7 +689,7 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
       </div>)}
 
       {/* Status / value chip */}
-      <div className={`glass absolute start-3 ${embedded ? "top-[60px]" : "top-[calc(env(safe-area-inset-top,0px)+72px)]"} z-10 max-w-[calc(100%-1.5rem)] !rounded-full px-4 py-1.5 text-[11px] text-white/80`} role="status">
+      <div className={`glass absolute start-3 ${embedded ? "top-[60px]" : "top-[calc(env(safe-area-inset-top,0px)+72px)]"} z-10 max-w-[calc(100%-5.5rem)] truncate !rounded-full px-4 py-1.5 text-[11px] text-white/80`} role="status">
         {loading ? t.loading : err ? (
           <span className="text-orange-300">{err}{" "}
             <button type="button" className="underline" onClick={() => { setLoading(true); ensureGrid("temp", model, true); ensureGrid(layer, model, true); }}>{t.retry}</button>
@@ -603,11 +736,11 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
       </aside>
 
       {/* Floating controls */}
-      <div className="glass absolute start-3 top-1/2 z-10 flex -translate-y-1/2 flex-col gap-2 !rounded-[2rem] p-2">
-        <button type="button" aria-label={t.zoomIn} onClick={() => map.current?.zoomIn()} className="chip grid h-11 w-11 place-items-center"><Plus size={19} /></button>
-        <button type="button" aria-label={t.zoomOut} onClick={() => map.current?.zoomOut()} className="chip grid h-11 w-11 place-items-center"><Minus size={19} /></button>
-        <button type="button" aria-label={t.locate} onClick={locate} className="chip grid h-11 w-11 place-items-center"><LocateFixed size={19} /></button>
-        <button type="button" aria-label={t.toggleWind} aria-pressed={particlesOn} data-on={particlesOn} onClick={() => setParticlesOn((v) => !v)} className="chip grid h-11 w-11 place-items-center"><Wind size={19} /></button>
+      <div className={`glass absolute start-3 ${embedded ? "top-[104px]" : "top-[calc(env(safe-area-inset-top,0px)+116px)]"} z-10 flex flex-col gap-1.5 !rounded-[2rem] p-1.5`}>
+        <button type="button" aria-label={t.zoomIn} onClick={() => (engineRef.current === "raster" ? lmap.current?.zoomIn() : map.current?.zoomIn())} className="chip grid h-10 w-10 place-items-center"><Plus size={19} /></button>
+        <button type="button" aria-label={t.zoomOut} onClick={() => (engineRef.current === "raster" ? lmap.current?.zoomOut() : map.current?.zoomOut())} className="chip grid h-10 w-10 place-items-center"><Minus size={19} /></button>
+        <button type="button" aria-label={t.locate} onClick={locate} className="chip grid h-10 w-10 place-items-center"><LocateFixed size={19} /></button>
+        <button type="button" aria-label={t.toggleWind} aria-pressed={particlesOn} data-on={particlesOn} onClick={() => setParticlesOn((v) => !v)} className="chip grid h-10 w-10 place-items-center"><Wind size={19} /></button>
       </div>
 
       {/* Legend */}
@@ -649,7 +782,7 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
         </div>
         <button type="button" onClick={() => { setPlaying(false); setHour(nowH); }} className="chip h-9 shrink-0 px-3 text-xs">{t.goNow}</button>
         <button type="button" aria-label="+1h" onClick={() => setHour((h) => Math.min(maxHour, Math.floor(h) + 1))} className="chip grid h-9 w-9 shrink-0 place-items-center"><ChevronRight size={16} /></button>
-        <div className="seg shrink-0" role="group" aria-label={t.speed}>
+        <div className="seg hidden shrink-0 sm:flex" role="group" aria-label={t.speed}>
           {[0.5, 1, 2, 4].map((s) => (
             <button key={s} type="button" data-on={speed === s} aria-pressed={speed === s} onClick={() => setSpeed(s)}>{s}×</button>
           ))}

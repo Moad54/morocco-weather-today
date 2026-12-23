@@ -4,7 +4,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import Link from "next/link";
 import { ArrowLeft, LocateFixed, Minus, Pause, Play, Plus, RotateCcw, Satellite, Search } from "lucide-react";
-import { ESRI_ATTRIBUTION, ESRI_DARK_BASE, ESRI_DARK_REF } from "@/lib/basemaps";
+import { ESRI_ATTRIBUTION, ESRI_DARK_BASE, ESRI_DARK_REF, OSM_ATTRIBUTION, OSM_TILES, WIKIMEDIA_ATTRIBUTION, WIKIMEDIA_TILES } from "@/lib/basemaps";
 import { GIBS, daysAgoUTC, gibsUrl, probeGibsLatest, ymdUTC } from "@/lib/gibs";
 
 type Frame = { time: number; path: string };
@@ -33,7 +33,7 @@ export default function SatelliteDashboard() {
   const [rainError,setRainError] = useState(false);
   const [frame,setFrame] = useState(0);
   const [playing,setPlaying] = useState(false);
-  const [opacity,setOpacity] = useState(0.82);
+  const [opacity,setOpacity] = useState(0.95);
   const [status,setStatus] = useState("جاري تحميل الخريطة...");
   const [lastTile,setLastTile] = useState("");
   const [search,setSearch] = useState("");
@@ -44,9 +44,20 @@ export default function SatelliteDashboard() {
     if(!mapEl.current || map.current) return;
     const m=L.map(mapEl.current,{center:[29.5,-8.5],zoom:5,minZoom:3,maxZoom:10,zoomControl:false});
     map.current=m;
-    L.tileLayer(ESRI_DARK_BASE,{maxZoom:16,attribution:ESRI_ATTRIBUTION}).addTo(m);
+    // Basemap fallback chain Esri → OSM → Wikimedia: never a black map.
+    const chain:[string,string][]=[[ESRI_DARK_BASE,ESRI_ATTRIBUTION],[OSM_TILES,OSM_ATTRIBUTION],[WIKIMEDIA_TILES,WIKIMEDIA_ATTRIBUTION]];
+    let idx=0,errors=0;
+    const addBase=()=>{
+      const tl=L.tileLayer(chain[idx][0],{maxZoom:16,attribution:chain[idx][1]});
+      tl.on("tileerror",()=>{if(++errors<4||idx>=chain.length-1)return;errors=0;idx++;tl.remove();addBase();});
+      tl.addTo(m);base.current=tl;
+    };
+    addBase();
     L.tileLayer(ESRI_DARK_REF,{maxZoom:16,pane:"overlayPane"}).addTo(m);
-    return ()=>{m.remove();map.current=null;};
+    const ro=new ResizeObserver(()=>m.invalidateSize());
+    ro.observe(mapEl.current);
+    setTimeout(()=>m.invalidateSize(),60);
+    return ()=>{ro.disconnect();m.remove();map.current=null;};
   },[]);
 
   useEffect(()=>{
@@ -80,6 +91,7 @@ export default function SatelliteDashboard() {
       t.addTo(m);overlay.current=t;
       return ()=>{t.remove();if(overlay.current===t)overlay.current=null;};
     }
+    if(!latest){setStatus("جاري البحث عن أحدث صورة متاحة فعلاً…");return;}
     const g=GIBS[layer];
     const url=gibsUrl(g,date);
     const t=L.tileLayer(url,{opacity,maxNativeZoom:g.max,maxZoom:10,attribution:'Imagery courtesy NASA Global Imagery Browse Services (GIBS)'});
@@ -88,7 +100,7 @@ export default function SatelliteDashboard() {
     t.on("tileerror",()=>{if(!loaded)setStatus("لا تتوفر بلاطات لهذه الطبقة/التاريخ أو تعذر الوصول إليها؛ جرّب تاريخاً أقدم");});
     t.addTo(m);overlay.current=t;
     return ()=>{t.remove();if(overlay.current===t)overlay.current=null;};
-  },[layer,date,rain,activeFrame,opacity]);
+  },[layer,date,latest,rain,activeFrame,opacity]);
 
   useEffect(()=>{
     if(!playing || layer==="radar" || !latest)return;

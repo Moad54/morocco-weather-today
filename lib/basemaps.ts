@@ -16,3 +16,8 @@ export const ESRI_ATTRIBUTION =
   "Tiles © Esri — Esri, DeLorme, NAVTEQ, © OpenStreetMap contributors";
 export const OSM_TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 export const OSM_ATTRIBUTION = "© OpenStreetMap contributors";
+/** Extra free raster hosts for the fallback chain (verified live 2026-12-23, real PNG bytes). */
+export const WIKIMEDIA_TILES = "https://maps.wikimedia.org/osm-intl/{z}/{x}/{y}.png";
+export const WIKIMEDIA_ATTRIBUTION = "Wikimedia maps © OpenStreetMap contributors";
+export const OPENTOPO_TILES = "https://a.tile.opentopomap.org/{z}/{x}/{y}.png";
+export const OPENTOPO_ATTRIBUTION = "© OpenTopoMap (CC-BY-SA) © OpenStreetMap contributors";
