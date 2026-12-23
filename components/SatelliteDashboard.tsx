@@ -4,12 +4,13 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import Link from "next/link";
 import { ArrowLeft, LocateFixed, Minus, Pause, Play, Plus, RotateCcw, Satellite, Search } from "lucide-react";
+import { ESRI_ATTRIBUTION, ESRI_DARK_BASE, ESRI_DARK_REF } from "@/lib/basemaps";
 
 type Frame = { time: number; path: string };
 type RainData = { host: string; generated: number; radar?: { past?: Frame[] } };
 type LayerId = "base" | "terra" | "aqua" | "viirs" | "radar";
 const LAYERS: { id: LayerId; label: string; detail: string }[] = [
-  { id: "base", label: "OpenStreetMap", detail: "خريطة أساسية" },
+  { id: "base", label: "Esri Dark Gray", detail: "خريطة أساسية داكنة" },
   { id: "terra", label: "NASA MODIS Terra · True Color", detail: "مرئيات فضائية ملونة حقيقية" },
   { id: "aqua", label: "NASA MODIS Aqua · True Color", detail: "مرئيات فضائية ملونة حقيقية" },
   { id: "viirs", label: "NASA VIIRS SNPP · True Color", detail: "مرئيات فضائية ملونة حقيقية" },
@@ -43,7 +44,8 @@ export default function SatelliteDashboard() {
     if(!mapEl.current || map.current) return;
     const m=L.map(mapEl.current,{center:[29.5,-8.5],zoom:5,minZoom:3,maxZoom:10,zoomControl:false});
     map.current=m;
-    L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",{subdomains:"abcd",maxZoom:19,attribution:"© OpenStreetMap contributors © CARTO"}).addTo(m);
+    L.tileLayer(ESRI_DARK_BASE,{maxZoom:16,attribution:ESRI_ATTRIBUTION}).addTo(m);
+    L.tileLayer(ESRI_DARK_REF,{maxZoom:16,pane:"overlayPane"}).addTo(m);
     return ()=>{m.remove();map.current=null;};
   },[]);
 
@@ -59,7 +61,7 @@ export default function SatelliteDashboard() {
   useEffect(()=>{
     const m=map.current;if(!m)return;
     overlay.current?.remove();overlay.current=null;setLastTile("");
-    if(layer==="base"){setStatus("خريطة أساسية · OpenStreetMap / CARTO");return;}
+    if(layer==="base"){setStatus("خريطة أساسية · Esri / OpenStreetMap");return;}
     if(layer==="radar"){
       if(!activeFrame){setStatus("بيانات الرادار غير متاحة حالياً");return;}
       const url=`${rain!.host}${activeFrame.path}/256/{z}/{x}/{y}/2/1_0.png`;

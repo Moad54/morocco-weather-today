@@ -9,13 +9,15 @@ import { Dict, Lang } from "@/lib/i18n";
 import { num } from "@/lib/format";
 import { Forecast, Kind, MapLayer as Layer, compass, kind, startIdx } from "@/lib/weather";
 import { Glass } from "@/components/Glass";
+import { ESRI_ATTRIBUTION, ESRI_DARK_BASE, ESRI_DARK_REF, OSM_ATTRIBUTION, OSM_TILES } from "@/lib/basemaps";
 
 interface Frames { host: string; radar?: { past?: { path: string }[] }; satellite?: { infrared?: { path: string }[] } }
 const isFrames = (j: unknown): j is Frames => !!j && typeof (j as Frames).host === "string" && (j as Frames).host.startsWith("https://");
 
-interface TileSpec { url: string; opts: Record<string, unknown> }
-const DARK: TileSpec = { url: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", opts: { attribution: "© OpenStreetMap, © CARTO", maxZoom: 10 } };
-const OSM: TileSpec = { url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", opts: { attribution: "© OpenStreetMap contributors", maxZoom: 10 } };
+interface TileSpec { url: string; ref?: string; opts: Record<string, unknown> }
+// Esri World Dark Gray: free, watermark-free dark basemap (CARTO now watermarks tiles). OSM is the fallback.
+const DARK: TileSpec = { url: ESRI_DARK_BASE, ref: ESRI_DARK_REF, opts: { attribution: ESRI_ATTRIBUTION, maxZoom: 16 } };
+const OSM: TileSpec = { url: OSM_TILES, opts: { attribution: OSM_ATTRIBUTION, maxZoom: 19 } };
 const SAT: TileSpec = { url: `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/${new Date(Date.now() - 86400000).toISOString().slice(0, 10)}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`, opts: { attribution: "Imagery courtesy NASA GIBS / EOSDIS", maxZoom: 9 } };
 /** Providers tried in order when tiles keep failing before a single tile has loaded. */
 const CHAIN: Record<"sat" | "other", TileSpec[]> = { sat: [SAT, DARK, OSM], other: [DARK, OSM] };
@@ -29,6 +31,7 @@ export default function WeatherMap({ all, sel, lang, t, onPick, layer, onLayer }
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const base = useRef<L.TileLayer | null>(null);
+  const refLayer = useRef<L.TileLayer | null>(null);
   const over = useRef<L.TileLayer | null>(null);
   const pins = useRef<L.LayerGroup | null>(null);
   const markers = useRef(new Map<string, L.Marker>());
@@ -39,11 +42,12 @@ export default function WeatherMap({ all, sel, lang, t, onPick, layer, onLayer }
   const [rvTry, setRvTry] = useState(0);
   const [baseMsg, setBaseMsg] = useState<"" | "basemap" | "tiles">("");
   const [ovMsg, setOvMsg] = useState<"" | "radar" | "cloud">("");
+  const [zoom, setZoom] = useState(5);
 
   useEffect(() => {
     if (!el.current || map.current) return;
     const m = L.map(el.current, { center: [30.8, -8], zoom: 5, minZoom: 4, maxZoom: 10, maxBounds: [[15, -25], [42, 8]], maxBoundsViscosity: 0.7 });
-    const syncZoom = () => m.getContainer().classList.toggle("map-lo", m.getZoom() < 6);
+    const syncZoom = () => { m.getContainer().classList.toggle("map-lo", m.getZoom() < 6); setZoom(m.getZoom()); };
     m.on("zoomend", syncZoom); syncZoom();
     map.current = m;
     pins.current = L.layerGroup().addTo(m);
@@ -72,6 +76,7 @@ export default function WeatherMap({ all, sel, lang, t, onPick, layer, onLayer }
     setBaseMsg("");
     const mount = () => {
       base.current?.remove();
+      refLayer.current?.remove(); refLayer.current = null;
       const spec = chain[step];
       const tl = L.tileLayer(spec.url, spec.opts);
       tl.on("tileload", () => { loaded = true; });
@@ -82,9 +87,10 @@ export default function WeatherMap({ all, sel, lang, t, onPick, layer, onLayer }
       });
       tl.addTo(m);
       base.current = tl;
+      if (spec.ref) { const rl = L.tileLayer(spec.ref, { maxZoom: 16, pane: "overlayPane" }); rl.addTo(m); refLayer.current = rl; }
     };
     mount();
-    return () => { dead = true; base.current?.remove(); base.current = null; };
+    return () => { dead = true; base.current?.remove(); base.current = null; refLayer.current?.remove(); refLayer.current = null; };
   }, [layer]);
 
   // Radar overlay. RainViewer retired its satellite/infrared data on 1 Jan 2026, so the cloud layer is used only if the API still advertises frames.
@@ -107,7 +113,10 @@ export default function WeatherMap({ all, sel, lang, t, onPick, layer, onLayer }
   // Weather markers: condition icon + live temperature, with a popup of details. Rebuilt only when data / language / layer change.
   useEffect(() => {
     pins.current?.clearLayers(); markers.current.clear();
+    // Label density by zoom: original 21 major cities first, then the rest — no crowded overlap.
+    const limit = zoom < 6 ? 21 : zoom < 7 ? 45 : CITIES.length;
     CITIES.forEach((c, i) => {
+      if (i >= limit && c.id !== selRef.current) return;
       const f = all[i]; if (!f) return;
       const w = f.current, k = kind(w.weather_code), name = cityName(c, lang);
       const icon0 = !w.is_day && k === "clear" ? "🌙" : EMOJI[k];
@@ -126,7 +135,7 @@ export default function WeatherMap({ all, sel, lang, t, onPick, layer, onLayer }
         .on("click", () => onPick(c.id)).addTo(pins.current!);
       markers.current.set(c.id, mk);
     });
-  }, [all, lang, onPick, layer, t]);
+  }, [all, lang, onPick, layer, t, zoom]);
 
   // Highlight the selected city's marker.
   useEffect(() => {

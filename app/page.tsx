@@ -100,7 +100,7 @@ export default function Page() {
   const message = problem === "rate" ? t.errRate : problem === "data" ? t.errData : t.errBody;
 
   return (
-    <main className="mx-auto max-w-[1560px] px-3 pb-36 pt-[calc(env(safe-area-inset-top,0px)+12px)] sm:px-5 lg:pb-8 lg:pe-6 lg:ps-28">
+    <main className="mx-auto max-w-[1560px] px-3 pb-4 pt-[calc(env(safe-area-inset-top,0px)+12px)] sm:px-5 lg:pb-8 lg:pe-6 lg:ps-28">
       <div className="shell">
         <Header lang={lang} t={t} onLang={setLang} theme={theme} onTheme={setTheme} sel={sel} onPick={setSel} alerts={alerts} />
 
@@ -124,14 +124,13 @@ export default function Page() {
             <div className="flex flex-wrap justify-end gap-2"><a href="/map" className="chip inline-flex items-center gap-2 px-4 py-2 text-sm" data-on="true"><MapIcon size={16}/>{t.fullMap} · Windy</a><a href="/satellite" className="chip inline-flex items-center gap-2 px-4 py-2 text-sm"><Satellite size={16}/> الأقمار الصناعية والرادار</a></div>
             {problem && <p className="text-center text-xs text-orange-300" role="alert">{typeof navigator !== "undefined" && !navigator.onLine ? t.offlineNote : t.stale}</p>}
 
-            <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
-              <section id="temperature" aria-label={t.daily} className="min-w-0 pt-1">
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+              <CurrentCard city={CITIES[idx]} f={all[idx]} lang={lang} t={t} />
+              <section id="temperature" aria-label={t.daily} className="min-w-0 lg:col-span-2">
                 <WeeklyForecast f={all[idx]} lang={lang} t={t} sel={day} onSel={setDay} />
               </section>
-              <section aria-label={t.chanceRain} className="min-w-0 pt-1 xl:ps-2">
-                <RainChanceChart f={all[idx]} lang={lang} t={t} sel={day} />
-              </section>
             </div>
+            <RainChanceChart f={all[idx]} lang={lang} t={t} sel={day} />
 
             <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
               <div className="min-w-0"><MapBoundary t={t}><WeatherMap all={all} sel={sel} lang={lang} t={t} onPick={setSel} layer={layer} onLayer={changeLayer} /></MapBoundary></div>
@@ -141,12 +140,9 @@ export default function Page() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-              <CurrentCard city={CITIES[idx]} f={all[idx]} lang={lang} t={t} />
-              <div className="space-y-5 lg:col-span-2">
-                <HourlyCard f={all[idx]} t={t} />
-                <MetricsGrid f={all[idx]} t={t} />
-              </div>
+            <div className="space-y-5">
+              <HourlyCard f={all[idx]} t={t} />
+              <MetricsGrid f={all[idx]} t={t} />
             </div>
             <DailyCard f={all[idx]} lang={lang} t={t} />
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 xl:grid-cols-3">

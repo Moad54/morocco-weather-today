@@ -14,6 +14,7 @@ import { num, weekday } from "@/lib/format";
 import { LAYERS, LayerId, MODELS, ModelId, colorAt, cssColor, layerDef } from "@/lib/layers";
 import { GridData, fetchGrid, nowIndex, sampleVar, sampleWindUV } from "@/lib/grid";
 import { LangSwitch } from "./LangSwitch";
+import { ESRI_ATTRIBUTION, ESRI_DARK_BASE, ESRI_DARK_REF, OSM_ATTRIBUTION, OSM_TILES } from "@/lib/basemaps";
 import { LocationPanel, Pt } from "./LocationPanel";
 
 const ICONS: Record<LayerId, ReactNode> = {
@@ -173,25 +174,28 @@ export default function WindyMap({ lang, t, onLang }: { lang: Lang; t: Dict; onL
         style: {
           version: 8,
           sources: {
-            base: { type: "raster", tiles: ["https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png", "https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png", "https://c.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png", "https://d.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png"], tileSize: 256, attribution: "© OpenStreetMap contributors © CARTO" },
+            base: { type: "raster", tiles: [ESRI_DARK_BASE], tileSize: 256, maxzoom: 16, attribution: ESRI_ATTRIBUTION },
+            "base-ref": { type: "raster", tiles: [ESRI_DARK_REF], tileSize: 256, maxzoom: 16 },
           },
-          layers: [{ id: "base", type: "raster", source: "base" }],
+          layers: [
+            { id: "base", type: "raster", source: "base" },
+            { id: "base-ref", type: "raster", source: "base-ref" },
+          ],
         },
       });
     } catch {
       setErr(t.mapFail);
       return;
     }
-    // If CARTO tiles fail on this network/device, fall back once to plain OSM raster tiles.
+    // If Esri tiles fail on this network/device, fall back once to plain OSM raster tiles.
     let fellBack = false;
     m.on("error", (e) => {
       const msg = String((e as { error?: { message?: string } }).error?.message ?? "");
       if (fellBack || !/tile|ajax|fetch|network/i.test(msg)) return;
       fellBack = true;
       try {
-        if (m.getLayer("base")) m.removeLayer("base");
-        if (m.getSource("base")) m.removeSource("base");
-        m.addSource("base", { type: "raster", tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"], tileSize: 256, attribution: "© OpenStreetMap contributors" });
+        for (const id of ["base-ref", "base"]) { if (m.getLayer(id)) m.removeLayer(id); if (m.getSource(id)) m.removeSource(id); }
+        m.addSource("base", { type: "raster", tiles: [OSM_TILES], tileSize: 256, attribution: OSM_ATTRIBUTION });
         m.addLayer({ id: "base", type: "raster", source: "base" }, m.getStyle().layers[0]?.id);
         setErr(t.basemapFb);
       } catch { /* keep dark background + honest banner */ }
