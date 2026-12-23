@@ -64,14 +64,10 @@ export function LocationPanel({ pt, lang, t, model, onClose }: { pt: Pt; lang: L
   useEffect(() => {
     const ac = new AbortController();
     setSt("load");
-    const p = new URLSearchParams({
-      latitude: String(pt.lat), longitude: String(pt.lon), timezone: "auto", wind_speed_unit: "kmh", forecast_days: "10",
-      current: "temperature_2m,apparent_temperature,relative_humidity_2m,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,cloud_cover,weather_code,is_day",
-      hourly: "temperature_2m,precipitation,weather_code",
-      daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum",
-    });
-    if (model && model !== "best_match") p.set("models", model);
-    fetch(`https://api.open-meteo.com/v1/forecast?${p}`, { signal: ac.signal })
+    // Shared server cache (30 min per ~1 km) — never call Open-Meteo directly.
+    const p = new URLSearchParams({ lat: String(pt.lat), lon: String(pt.lon) });
+    if (model && model !== "best_match") p.set("model", model);
+    fetch(`/api/point?${p}`, { signal: ac.signal })
       .then((r) => { if (!r.ok) throw new Error("http"); return r.json(); })
       .then((j: PointData) => {
         if (!j.current || typeof j.current.temperature_2m !== "number" || !j.hourly?.time || !j.daily?.time) throw new Error("shape");

@@ -1,6 +1,9 @@
 // Server-cached Open-Meteo hourly forecast grid over Morocco and surroundings.
-// One upstream request per model+group per 30 min is shared by all visitors (Next data cache + CDN).
+// One upstream fetch per model+group per 2 h shared by all visitors (in-memory
+// stale cache + Next data cache + CDN); stale grid served on upstream 429.
 // Values are model forecasts, not station observations. Nulls are preserved where a model lacks a variable.
+import { cached } from "@/lib/serverCache";
+
 export const dynamic = "force-dynamic";
 
 const MODELS = new Set(["best_match", "ecmwf_ifs025", "gfs_seamless", "icon_seamless"]);
@@ -35,7 +38,7 @@ export async function GET(req: Request) {
     if (model !== "best_match") p.set("models", model);
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const r = await fetch(`https://api.open-meteo.com/v1/forecast?${p}`, { next: { revalidate: 3600 } });
+        const r = await fetch(`https://api.open-meteo.com/v1/forecast?${p}`, { next: { revalidate: 7200 } });
         if (r.ok) {
           const j: unknown = await r.json();
           return (Array.isArray(j) ? j : [j]) as { hourly?: Record<string, (number | null)[] | string[]> }[];
@@ -47,6 +50,7 @@ export async function GET(req: Request) {
     throw new Error("upstream");
   };
   try {
+    const { data: payload, updatedAt, stale } = await cached(`grid:${model}:${group}`, 2 * 3600 * 1000, async () => {
     // 210 points in 3 chunks of 70: smaller payloads, fewer timeouts on serverless.
     const parts = await Promise.all([0, 70, 140].map((i) => chunk(latitude.slice(i, i + 70), longitude.slice(i, i + 70))));
     const rows = parts.flat();
@@ -62,9 +66,11 @@ export async function GET(req: Request) {
         }),
       );
     }
+    return { model, group, ...G, times, vars: out };
+    });
     return Response.json(
-      { model, group, ...G, times, vars: out },
-      { headers: { "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400" } },
+      { ...payload, updatedAt, stale },
+      { headers: { "Cache-Control": "public, s-maxage=7200, stale-while-revalidate=86400" } },
     );
   } catch {
     return Response.json({ error: "grid-unavailable" }, { status: 502, headers: { "Cache-Control": "no-store" } });

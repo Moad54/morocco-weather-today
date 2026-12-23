@@ -56,29 +56,15 @@ function probeSatDate(kind: SatKind): Promise<string | null> {
   });
 }
 
-/** Hourly marine/air grid over the same bbox, fetched directly from Open-Meteo (keyless, CORS-enabled). */
+/** Hourly marine/air grid via the shared server cache (/api/aux, 2 h) —
+ *  browsers never fetch 210 locations directly from Open-Meteo. */
 async function fetchAuxGrid(source: "marine" | "air", varName: string, signal: AbortSignal): Promise<GridData> {
-  const G = { lat0: 20, lat1: 36.5, lon0: -18, lon1: 0, nLat: 14, nLon: 15 };
-  const latitude: string[] = [], longitude: string[] = [];
-  for (let r = 0; r < G.nLat; r++) for (let c = 0; c < G.nLon; c++) {
-    latitude.push((G.lat1 - ((G.lat1 - G.lat0) * r) / (G.nLat - 1)).toFixed(3));
-    longitude.push((G.lon0 + ((G.lon1 - G.lon0) * c) / (G.nLon - 1)).toFixed(3));
-  }
-  const host = source === "marine" ? "marine-api" : "air-quality-api";
-  const path = source === "marine" ? "marine" : "air-quality";
-  const p = new URLSearchParams({ latitude: latitude.join(","), longitude: longitude.join(","), hourly: varName, forecast_days: "4", past_days: "1", timezone: "Africa/Casablanca" });
-  const r = await fetch(`https://${host}.open-meteo.com/v1/${path}?${p}`, { signal });
+  const r = await fetch(`/api/aux?source=${source}`, { signal });
   if (!r.ok) throw new Error("aux");
-  const j: unknown = await r.json();
-  const rows = (Array.isArray(j) ? j : [j]) as { hourly?: Record<string, (number | null)[] | string[]> }[];
-  if (rows.length !== latitude.length || !rows[0]?.hourly?.time) throw new Error("aux shape");
-  const times = rows[0].hourly!.time as string[];
-  const series = times.map((_, h) => rows.map((x) => {
-    const a = x.hourly?.[varName] as (number | null)[] | undefined;
-    const v = a ? a[h] : null;
-    return typeof v === "number" && Number.isFinite(v) ? v : null;
-  }));
-  return { model: source, group: source, ...G, times, vars: { [varName]: series }, fetchedAt: Date.now() };
+  const j = (await r.json()) as GridData;
+  if (!j || !Array.isArray(j.times) || !j.vars?.[varName]) throw new Error("aux shape");
+  j.fetchedAt = Date.now();
+  return j;
 }
 
 interface Hit { name: string; sub?: string; lat: number; lon: number }
@@ -109,6 +95,7 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
   const marker = useRef<{ remove: () => void } | null>(null);
   const cityMarkers = useRef<{ remove: () => void }[]>([]);
   const grids = useRef(new Map<string, GridData>());
+  const gridInflight = useRef(new Map<string, Promise<void>>());
   const stateRef = useRef({ layer: "temp" as LayerId, hour: 0, model: "best_match" as ModelId, particles: true });
   const timesRef = useRef<string[]>([]);
 
@@ -157,6 +144,13 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
 
   const ensureGrid = useCallback(async (l: LayerId, m: ModelId, force = false) => {
     const d = layerDef(l);
+    const key0 = d.source === "grid" && d.group ? `${m}:${d.group}` : d.source;
+    // Dedupe concurrent requests; a forced refresh still respects 20 min freshness.
+    const existing = grids.current.get(key0);
+    if (existing && Date.now() - (existing.fetchedAt ?? 0) < 20 * 60 * 1000) return;
+    const pending = gridInflight.current.get(key0);
+    if (pending) return pending;
+    const run = (async () => {
     try {
       if (d.source === "grid" && d.group) {
         const key = `${m}:${d.group}`;
@@ -193,6 +187,9 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
       setLoading(false);
       setGridTick((n) => n + 1);
     }
+    })();
+    gridInflight.current.set(key0, run);
+    try { await run; } finally { gridInflight.current.delete(key0); }
   }, [t.dataUnavailable]);
 
   // Engine-agnostic projection helpers (MapLibre GL or Leaflet raster fallback).

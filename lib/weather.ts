@@ -14,7 +14,7 @@ export class WeatherError extends Error {
   constructor(public reason: "rate" | "network" | "data", message: string) { super(message); this.name = "WeatherError"; }
 }
 
-const isForecast = (x: unknown): x is Forecast => {
+export const isForecast = (x: unknown): x is Forecast => {
   const f = x as Partial<Forecast> | null;
   return !!f && typeof f.current === "object" && f.current !== null && typeof f.current.temperature_2m === "number" && typeof f.current.weather_code === "number"
     && !!f.hourly && Array.isArray(f.hourly.time) && Array.isArray(f.hourly.temperature_2m) && Array.isArray(f.hourly.weather_code) && Array.isArray(f.hourly.precipitation_probability)
@@ -22,28 +22,33 @@ const isForecast = (x: unknown): x is Forecast => {
     && Array.isArray(f.daily.weather_code) && Array.isArray(f.daily.precipitation_probability_max) && Array.isArray(f.daily.sunrise) && Array.isArray(f.daily.sunset);
 };
 
-/** One Open-Meteo request for every city in CITIES. Throws WeatherError — never returns substitute data. */
-export async function fetchAll(): Promise<Forecast[]> {
-  const p = new URLSearchParams({
-    latitude: CITIES.map((c) => c.lat).join(","), longitude: CITIES.map((c) => c.lon).join(","),
-    timezone: "Africa/Casablanca", forecast_days: "14", wind_speed_unit: "kmh",
-    current: "temperature_2m,apparent_temperature,relative_humidity_2m,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,weather_code,is_day",
-    hourly: "temperature_2m,precipitation,weather_code,wind_gusts_10m,precipitation_probability",
-    daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_gusts_10m_max,precipitation_probability_max,sunrise,sunset",
-  });
+/** Upstream params for the single multi-location Open-Meteo request (server route only). */
+export const citiesParams = () => new URLSearchParams({
+  latitude: CITIES.map((c) => c.lat).join(","), longitude: CITIES.map((c) => c.lon).join(","),
+  timezone: "Africa/Casablanca", forecast_days: "14", wind_speed_unit: "kmh",
+  current: "temperature_2m,apparent_temperature,relative_humidity_2m,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,weather_code,is_day",
+  hourly: "temperature_2m,precipitation,weather_code,wind_gusts_10m,precipitation_probability",
+  daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_gusts_10m_max,precipitation_probability_max,sunrise,sunset",
+});
+
+export interface CitiesPayload { forecasts: Forecast[]; updatedAt: number; stale: boolean }
+
+/** Client: shared server cache route — browsers never call Open-Meteo directly
+ *  for cities, so the free quota is spent once per TTL for all visitors. */
+export async function fetchAll(): Promise<CitiesPayload> {
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), 25000);
   let r: Response;
-  try { r = await fetch(`https://api.open-meteo.com/v1/forecast?${p}`, { signal: ac.signal }); }
+  try { r = await fetch("/api/cities", { signal: ac.signal }); }
   catch { throw new WeatherError("network", "Network error or timeout"); }
   finally { clearTimeout(timer); }
   if (r.status === 429) throw new WeatherError("rate", "Open-Meteo rate limit");
-  if (!r.ok) throw new WeatherError("network", `Open-Meteo ${r.status}`);
-  let j: unknown;
+  if (!r.ok) throw new WeatherError("network", `Cities ${r.status}`);
+  let j: Partial<CitiesPayload>;
   try { j = await r.json(); } catch { throw new WeatherError("data", "Invalid JSON"); }
-  const list: unknown[] = Array.isArray(j) ? j : [j];
-  if (list.length !== CITIES.length || !list.every(isForecast)) throw new WeatherError("data", "Unexpected Open-Meteo response shape");
-  return list as Forecast[];
+  if (!Array.isArray(j.forecasts) || j.forecasts.length !== CITIES.length || !j.forecasts.every(isForecast))
+    throw new WeatherError("data", "Unexpected cities response shape");
+  return { forecasts: j.forecasts, updatedAt: j.updatedAt ?? Date.now(), stale: !!j.stale };
 }
 
 export function kind(code: number): Kind {
