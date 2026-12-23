@@ -47,6 +47,7 @@ section[id] { scroll-margin-top: 16px; }
 @keyframes dockin { from { opacity: 0; transform: translateY(30px) scale(.92); } to { opacity: 1; transform: none; } }
 .dock-btn { position: relative; display: grid; place-items: center; width: 54px; height: 54px; border-radius: 9999px; color: rgba(255,255,255,.7);
   -webkit-tap-highlight-color: transparent; transition: transform .4s cubic-bezier(.3,1.5,.5,1), background .35s ease, color .3s ease, box-shadow .35s ease; }
+@media (max-width: 430px) { .dock-btn { width: 47px; height: 47px; } .dock { gap: 2px; padding: 6px; } }
 .dock-btn:hover { color: #fff; background: rgba(255,255,255,.12); transform: translateY(-3px); }
 .dock-btn:active { transform: scale(.9); }
 .dock-btn:focus-visible { outline: 2px solid #8ec5ff; outline-offset: 2px; }

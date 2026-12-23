@@ -22,7 +22,7 @@ const en = {
   tomorrow: "Tomorrow", next7: "Next 7 days", chanceRain: "Chance of rain", chanceDaily: "Daily maximum", peak: "Peak", now: "Now", realFeel: "Real feel",
   viewWide: "View wide", notifications: "Notifications", notifNone: "No active alerts.", theme: "Theme", themeLight: "Light theme", themeDark: "Dark theme", language: "Language",
   morocco: "Morocco", cities: "Moroccan cities", noData: "No data",
-  nav: { label: "Quick navigation", clouds: "Clouds", wind: "Wind", satellite: "Satellite", temp: "Temperature", rain: "Rain" },
+  nav: { label: "Quick navigation", clouds: "Clouds", wind: "Wind", satellite: "Satellite", temp: "Temperature", rain: "Rain", records: "Records" },
   lvl: { yellow: "Be aware", orange: "Be prepared", red: "Take action" },
   at: { wind: "Strong wind gusts", rain: "Heavy rain", heat: "Extreme heat", storm: "Thunderstorms" },
   wc: { clear: "Clear", partly: "Partly cloudy", cloudy: "Overcast", fog: "Fog", drizzle: "Drizzle", rain: "Rain", snow: "Snow", storm: "Thunderstorm" },
@@ -39,6 +39,11 @@ const en = {
   outsideMa: "You seem to be outside Morocco — showing the nearest Moroccan city.", privacyLoc: "Location stays in your browser; nothing is stored on a server.",
   redetect: "My position", autoCity: "Automatic", manualCity: "Chosen by you",
   approxWarn: "Approximate from your internet connection — this may not be your city.", preciseBtn: "Find my city precisely", notMyCity: "Not my city?", pickCity: "Choose your city", searchCity: "Search your city…",
+  recTitleMin: "Lowest temperatures recorded in Morocco in the last 24 hours", recTitleMax: "Highest temperatures recorded in Morocco in the last 24 hours",
+  recColdest4: "4 coldest cities", recWarmest4: "4 warmest cities", recColdestCity: "Coldest city", recWarmestCity: "Warmest city",
+  recMin: "Lowest", recMax: "Highest", recStations: "stations", recErr: "Recorded temperatures are unavailable right now.",
+  recSource: "Recorded at SYNOP weather stations via OGIMET — real observations, not model estimates. Updates automatically every hour.",
+  recPeriod: "24 hours ending", recFull: "Full ranking",
   dir: ["N", "NE", "E", "SE", "S", "SW", "W", "NW"],
 };
 
@@ -63,7 +68,7 @@ const fr: typeof en = {
   tomorrow: "Demain", next7: "7 prochains jours", chanceRain: "Risque de pluie", chanceDaily: "Maximum quotidien", peak: "Pic", now: "Maintenant", realFeel: "Ressenti",
   viewWide: "Vue large", notifications: "Notifications", notifNone: "Aucune alerte active.", theme: "Thème", themeLight: "Thème clair", themeDark: "Thème sombre", language: "Langue",
   morocco: "Maroc", cities: "Villes marocaines", noData: "Aucune donnée",
-  nav: { label: "Navigation rapide", clouds: "Nuages", wind: "Vent", satellite: "Satellite", temp: "Température", rain: "Pluie" },
+  nav: { label: "Navigation rapide", clouds: "Nuages", wind: "Vent", satellite: "Satellite", temp: "Température", rain: "Pluie", records: "Records" },
   lvl: { yellow: "Soyez attentif", orange: "Soyez prêt", red: "Agissez" },
   at: { wind: "Fortes rafales", rain: "Fortes pluies", heat: "Chaleur extrême", storm: "Orages" },
   wc: { clear: "Dégagé", partly: "Partiellement nuageux", cloudy: "Couvert", fog: "Brouillard", drizzle: "Bruine", rain: "Pluie", snow: "Neige", storm: "Orage" },
@@ -80,6 +85,11 @@ const fr: typeof en = {
   outsideMa: "Vous semblez être hors du Maroc — affichage de la ville marocaine la plus proche.", privacyLoc: "La position reste dans votre navigateur ; rien n'est stocké sur un serveur.",
   redetect: "Ma position", autoCity: "Automatique", manualCity: "Choisie par vous",
   approxWarn: "Approximatif via votre connexion internet — ce n'est peut-être pas votre ville.", preciseBtn: "Localiser ma ville précisément", notMyCity: "Ce n'est pas ma ville ?", pickCity: "Choisissez votre ville", searchCity: "Rechercher votre ville…",
+  recTitleMin: "Températures les plus basses enregistrées au Maroc ces dernières 24 heures", recTitleMax: "Températures les plus élevées enregistrées au Maroc ces dernières 24 heures",
+  recColdest4: "4 villes les plus froides", recWarmest4: "4 villes les plus chaudes", recColdestCity: "Ville la plus froide", recWarmestCity: "Ville la plus chaude",
+  recMin: "Plus basses", recMax: "Plus élevées", recStations: "stations", recErr: "Les températures enregistrées sont indisponibles pour le moment.",
+  recSource: "Enregistrées par les stations météo SYNOP via OGIMET — observations réelles, pas des estimations de modèle. Mise à jour automatique chaque heure.",
+  recPeriod: "24 heures se terminant le", recFull: "Classement complet",
   dir: ["N", "NE", "E", "SE", "S", "SO", "O", "NO"],
 };
 
@@ -104,7 +114,7 @@ const ar: typeof en = {
   tomorrow: "غدًا", next7: "الأيام السبعة القادمة", chanceRain: "احتمال المطر", chanceDaily: "الحد الأقصى اليومي", peak: "الذروة", now: "الآن", realFeel: "الإحساس الفعلي",
   viewWide: "عرض أوسع", notifications: "الإشعارات", notifNone: "لا توجد تنبيهات حالية.", theme: "المظهر", themeLight: "المظهر الفاتح", themeDark: "المظهر الداكن", language: "اللغة",
   morocco: "المغرب", cities: "مدن مغربية", noData: "لا توجد بيانات",
-  nav: { label: "تنقل سريع", clouds: "السحب", wind: "الرياح", satellite: "القمر الصناعي", temp: "الحرارة", rain: "الأمطار" },
+  nav: { label: "تنقل سريع", clouds: "السحب", wind: "الرياح", satellite: "القمر الصناعي", temp: "الحرارة", rain: "الأمطار", records: "المسجلة" },
   lvl: { yellow: "انتباه", orange: "استعداد", red: "تحرك" },
   at: { wind: "هبات رياح قوية", rain: "أمطار غزيرة", heat: "حرارة شديدة", storm: "عواصف رعدية" },
   wc: { clear: "صافٍ", partly: "غائم جزئيًا", cloudy: "غائم", fog: "ضباب", drizzle: "رذاذ", rain: "مطر", snow: "ثلج", storm: "عاصفة رعدية" },
@@ -121,6 +131,11 @@ const ar: typeof en = {
   outsideMa: "يبدو أنك خارج المغرب — كنعرضو أقرب مدينة مغربية.", privacyLoc: "الموقع كيبقى في متصفحك؛ ما كيتخزن حتى حاجة في الخادم.",
   redetect: "موقعي", autoCity: "تلقائي", manualCity: "من اختيارك",
   approxWarn: "تقريبي من الإنترنت — قد لا تكون هذه مدينتك.", preciseBtn: "حدد مدينتي بدقة", notMyCity: "ليست مدينتي؟", pickCity: "اختر مدينتك", searchCity: "ابحث عن مدينتك…",
+  recTitleMin: "أدنى درجات الحرارة المسجلة بالمغرب خلال 24 ساعة الماضية", recTitleMax: "أقصى درجات الحرارة المسجلة بالمغرب خلال 24 ساعة الماضية",
+  recColdest4: "أبرد 4 مدن", recWarmest4: "أحر 4 مدن", recColdestCity: "أبرد مدينة", recWarmestCity: "أحر مدينة",
+  recMin: "أدنى", recMax: "أقصى", recStations: "محطة", recErr: "درجات الحرارة المسجلة غير متاحة حاليًا.",
+  recSource: "مسجلة في محطات رصد SYNOP عبر OGIMET — رصد حقيقي وليس تقدير نموذج. تتجدد تلقائيًا كل ساعة.",
+  recPeriod: "24 ساعة المنتهية في", recFull: "الترتيب الكامل",
   dir: ["شمال", "شمال شرق", "شرق", "جنوب شرق", "جنوب", "جنوب غرب", "غرب", "شمال غرب"],
 };
 

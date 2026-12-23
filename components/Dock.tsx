@@ -1,14 +1,15 @@
 "use client";
-import { Cloud, CloudRain, Satellite, Thermometer, Wind } from "lucide-react";
+import { Cloud, CloudRain, Satellite, Snowflake, Thermometer, Wind } from "lucide-react";
 import { Dict } from "@/lib/i18n";
 
-export type DockKey = "clouds" | "wind" | "satellite" | "temp" | "rain";
+export type DockKey = "clouds" | "wind" | "satellite" | "temp" | "rain" | "records";
 const ITEMS = [
   { k: "clouds", Icon: Cloud },
   { k: "wind", Icon: Wind },
   { k: "satellite", Icon: Satellite },
   { k: "temp", Icon: Thermometer },
   { k: "rain", Icon: CloudRain },
+  { k: "records", Icon: Snowflake },
 ] as const;
 
 /** Floating Liquid Glass dock. Order follows the reading direction automatically (flex + dir). */

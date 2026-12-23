@@ -1,7 +1,7 @@
 "use client";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Map as MapIcon, RefreshCw, Satellite } from "lucide-react";
+import { AlertTriangle, Map as MapIcon, RefreshCw, Satellite, Snowflake } from "lucide-react";
 import { CITIES } from "@/lib/cities";
 import { T } from "@/lib/i18n";
 import { useLang } from "@/lib/useLang";
@@ -12,6 +12,7 @@ import { CitiesPanel } from "@/components/CitiesPanel";
 import { CurrentCard } from "@/components/CurrentCard";
 import { DailyCard } from "@/components/DailyCard";
 import { Dock, DockKey } from "@/components/Dock";
+import { RecordsSection } from "@/components/RecordsSection";
 import { Glass } from "@/components/Glass";
 import { Header } from "@/components/Header";
 import { HourlyCard } from "@/components/HourlyCard";
@@ -96,7 +97,7 @@ export default function Page() {
   const go = useCallback((k: DockKey) => {
     setActive(k);
     lockUntil.current = Date.now() + 900;
-    const target = k === "wind" ? "wind" : k === "temp" ? "temperature" : "map";
+    const target = k === "wind" ? "wind" : k === "temp" ? "temperature" : k === "records" ? "records" : "map";
     document.getElementById(target)?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, []);
 
@@ -149,7 +150,7 @@ export default function Page() {
 
         {all && (
           <div className="mt-6 space-y-5">
-            <div className="flex flex-wrap justify-end gap-2"><a href="/map" className="chip inline-flex items-center gap-2 px-4 py-2 text-sm" data-on="true"><MapIcon size={16}/>{t.fullMap} · Windy</a><a href="/satellite" className="chip inline-flex items-center gap-2 px-4 py-2 text-sm"><Satellite size={16}/> الأقمار الصناعية والرادار</a></div>
+            <div className="flex flex-wrap justify-end gap-2"><a href="/map" className="chip inline-flex items-center gap-2 px-4 py-2 text-sm" data-on="true"><MapIcon size={16}/>{t.fullMap} · Windy</a><a href="/satellite" className="chip inline-flex items-center gap-2 px-4 py-2 text-sm"><Satellite size={16}/> الأقمار الصناعية والرادار</a><a href="/records" className="chip inline-flex items-center gap-2 px-4 py-2 text-sm"><Snowflake size={16}/>{t.recMin} · 24h</a></div>
             {problem && <p className="text-center text-xs text-orange-300" role="alert">{typeof navigator !== "undefined" && !navigator.onLine ? t.offlineNote : t.stale}</p>}
 
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
@@ -167,6 +168,8 @@ export default function Page() {
                 <div className="h-full xl:absolute xl:inset-0"><CitiesPanel all={all} sel={sel} lang={lang} t={t} onPick={pick} /></div>
               </div>
             </div>
+
+            <RecordsSection lang={lang} t={t} />
 
             <div className="space-y-5">
               <HourlyCard f={all[idx]} t={t} />
