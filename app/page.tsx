@@ -16,6 +16,8 @@ import { Glass } from "@/components/Glass";
 import { Header } from "@/components/Header";
 import { HourlyCard } from "@/components/HourlyCard";
 import { MapBoundary } from "@/components/MapBoundary";
+import { LocState, MyCityCard } from "@/components/MyCityCard";
+import { Detected, MANUAL_KEY, detectCity, readCache } from "@/lib/locate";
 import { MetricsGrid } from "@/components/MetricsGrid";
 import { RainChanceChart } from "@/components/RainChanceChart";
 import { SunCard } from "@/components/SunCard";
@@ -45,6 +47,9 @@ export default function Page() {
   const [all, setAll] = useState<Forecast[] | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [sel, setSel] = useState("casablanca");
+  const [locState, setLocState] = useState<LocState>("asking");
+  const [det, setDet] = useState<Detected | null>(null);
+  const [manual, setManual] = useState(false);
   const [day, setDay] = useState<DaySel>(0);
   const [layer, setLayer] = useState<MapLayer>("map");
   const [active, setActive] = useState<DockKey | null>(null);
@@ -62,6 +67,34 @@ export default function Page() {
     window.addEventListener("online", load);
     return () => { clearInterval(id); window.removeEventListener("online", load); };
   }, [load]);
+
+  // Manual city choice wins over auto-detection and persists across visits.
+  const pick = useCallback((id: string) => {
+    setSel(id); setManual(true);
+    try { localStorage.setItem(MANUAL_KEY, id); } catch { /* private mode */ }
+  }, []);
+
+  const runDetect = useCallback(async (force: boolean) => {
+    setLocState("asking");
+    try {
+      const d = await detectCity(lang, setLocState, force);
+      setDet(d); setLocState("done");
+      if (force) { setManual(false); try { localStorage.removeItem(MANUAL_KEY); } catch { /* noop */ } setSel(d.cityId); }
+      else if (!localStorage.getItem(MANUAL_KEY)) setSel(d.cityId);
+    } catch { setLocState("fail"); }
+  }, [lang]);
+
+  // On first load: restore a manual choice instantly, show a cached detection
+  // instantly, otherwise auto-detect (GPS, then IP fallback).
+  useEffect(() => {
+    let saved: string | null = null;
+    try { saved = localStorage.getItem(MANUAL_KEY); } catch { /* noop */ }
+    if (saved && CITIES.some((c) => c.id === saved)) { setSel(saved); setManual(true); }
+    const cached = readCache();
+    if (cached) { setDet(cached); setLocState("done"); if (!saved) setSel(cached.cityId); return; }
+    runDetect(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const changeLayer = useCallback((l: MapLayer) => { layerRef.current = l; setLayer(l); setActive(layerKey(l)); }, []);
 
@@ -102,7 +135,9 @@ export default function Page() {
   return (
     <main className="mx-auto max-w-[1560px] px-3 pb-32 pt-[calc(env(safe-area-inset-top,0px)+12px)] sm:px-5 lg:pb-8 lg:pe-6 lg:ps-28">
       <div className="shell">
-        <Header lang={lang} t={t} onLang={setLang} theme={theme} onTheme={setTheme} sel={sel} onPick={setSel} alerts={alerts} />
+        <Header lang={lang} t={t} onLang={setLang} theme={theme} onTheme={setTheme} sel={sel} onPick={pick} alerts={alerts} />
+
+        <div className="mt-6"><MyCityCard state={locState} det={det} f={all && det ? all[Math.max(0, CITIES.findIndex((c) => c.id === det.cityId))] : null} lang={lang} t={t} manual={manual} onRedetect={() => runDetect(true)} /></div>
 
         {!all && problem && (
           <Glass className="mt-6 flex flex-col items-center gap-3 py-14 text-center">
@@ -133,10 +168,10 @@ export default function Page() {
             <RainChanceChart f={all[idx]} lang={lang} t={t} sel={day} />
 
             <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
-              <div className="min-w-0"><MapBoundary t={t}><WeatherMap all={all} sel={sel} lang={lang} t={t} onPick={setSel} layer={layer} onLayer={changeLayer} /></MapBoundary></div>
+              <div className="min-w-0"><MapBoundary t={t}><WeatherMap all={all} sel={sel} lang={lang} t={t} onPick={pick} layer={layer} onLayer={changeLayer} /></MapBoundary></div>
               {/* Fixed height below xl so the inner list's h-full resolves and scrolls; on xl it stretches to the map's row height. */}
               <div className="relative h-[480px] xl:h-auto">
-                <div className="h-full xl:absolute xl:inset-0"><CitiesPanel all={all} sel={sel} lang={lang} t={t} onPick={setSel} /></div>
+                <div className="h-full xl:absolute xl:inset-0"><CitiesPanel all={all} sel={sel} lang={lang} t={t} onPick={pick} /></div>
               </div>
             </div>
 
@@ -147,7 +182,7 @@ export default function Page() {
             <DailyCard f={all[idx]} lang={lang} t={t} />
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 xl:grid-cols-3">
               <SunCard f={all[idx]} t={t} />
-              <ThunderCard all={all} lang={lang} t={t} onPick={setSel} />
+              <ThunderCard all={all} lang={lang} t={t} onPick={pick} />
               <AlertsCard all={all} lang={lang} t={t} />
             </div>
             <Dock active={active} t={t} onSelect={go} />

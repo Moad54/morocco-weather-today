@@ -33,6 +33,11 @@ const en = {
   satTrue: "True color", satIR: "Infrared", satWV: "Water vapor", satDate: "Imagery date", radarPast: "Radar (past 2 hours, RainViewer)",
   dataUnavailable: "This layer's data is unavailable right now.", searchGlobal: "Search any place", speed: "Speed", past: "Past", forecast: "Forecast", goNow: "Now", moroccoTime: "Morocco time",
   valueHere: "Value here", gridNote: "Grid covers Morocco and surroundings; outside it no layer is drawn.",
+  myCity: "Your city", locating: "Finding your city…", locatingAsk: "Allow location access so we can show your city's weather automatically. Your position stays in your browser — nothing is stored on a server.",
+  locatingIp: "Locating you approximately from your connection…", locateFail: "We could not detect your city automatically. Pick it from the list, or try again.",
+  viaGps: "Detected by GPS", viaIp: "Approximate location from your connection", nearestCity: "Nearest Moroccan city shown",
+  outsideMa: "You seem to be outside Morocco — showing the nearest Moroccan city.", privacyLoc: "Location stays in your browser; nothing is stored on a server.",
+  redetect: "My position", autoCity: "Automatic", manualCity: "Chosen by you",
   dir: ["N", "NE", "E", "SE", "S", "SW", "W", "NW"],
 };
 
@@ -68,6 +73,11 @@ const fr: typeof en = {
   satTrue: "Couleurs réelles", satIR: "Infrarouge", satWV: "Vapeur d'eau", satDate: "Date des images", radarPast: "Radar (2 dernières heures, RainViewer)",
   dataUnavailable: "Les données de cette couche sont indisponibles pour le moment.", searchGlobal: "Rechercher un lieu", speed: "Vitesse", past: "Passé", forecast: "Prévision", goNow: "Maintenant", moroccoTime: "heure du Maroc",
   valueHere: "Valeur ici", gridNote: "La grille couvre le Maroc et ses environs ; en dehors, aucune couche n'est dessinée.",
+  myCity: "Votre ville", locating: "Recherche de votre ville…", locatingAsk: "Autorisez la localisation pour afficher automatiquement la météo de votre ville. Votre position reste dans votre navigateur — rien n'est stocké sur un serveur.",
+  locatingIp: "Localisation approximative via votre connexion…", locateFail: "Impossible de détecter votre ville automatiquement. Choisissez-la dans la liste ou réessayez.",
+  viaGps: "Détectée par GPS", viaIp: "Position approximative via votre connexion", nearestCity: "Ville marocaine la plus proche affichée",
+  outsideMa: "Vous semblez être hors du Maroc — affichage de la ville marocaine la plus proche.", privacyLoc: "La position reste dans votre navigateur ; rien n'est stocké sur un serveur.",
+  redetect: "Ma position", autoCity: "Automatique", manualCity: "Choisie par vous",
   dir: ["N", "NE", "E", "SE", "S", "SO", "O", "NO"],
 };
 
@@ -103,6 +113,11 @@ const ar: typeof en = {
   satTrue: "ألوان حقيقية", satIR: "الأشعة تحت الحمراء", satWV: "بخار الماء", satDate: "تاريخ الصور", radarPast: "الرادار (آخر ساعتين، RainViewer)",
   dataUnavailable: "بيانات هذه الطبقة غير متاحة حاليًا.", searchGlobal: "ابحث عن أي مكان", speed: "السرعة", past: "الماضي", forecast: "التوقعات", goNow: "الآن", moroccoTime: "بتوقيت المغرب",
   valueHere: "القيمة هنا", gridNote: "الشبكة تغطي المغرب وجوارَه؛ خارجها لا تُرسم أي طبقة.",
+  myCity: "مدينتك", locating: "جارٍ البحث عن مدينتك…", locatingAsk: "اسمح بتحديد الموقع باش نعرضو ليك طقس مدينتك تلقائياً. موقعك كيبقى في متصفحك — ما كيتخزن حتى حاجة في الخادم.",
+  locatingIp: "جارٍ تحديد موقعك تقريبياً من اتصالك…", locateFail: "ما قدرناش نحددو مدينتك تلقائياً. اخترها من القائمة أو عاود المحاولة.",
+  viaGps: "تم التحديد بـ GPS", viaIp: "موقع تقريبي من اتصالك", nearestCity: "أقرب مدينة مغربية معروضة",
+  outsideMa: "يبدو أنك خارج المغرب — كنعرضو أقرب مدينة مغربية.", privacyLoc: "الموقع كيبقى في متصفحك؛ ما كيتخزن حتى حاجة في الخادم.",
+  redetect: "موقعي", autoCity: "تلقائي", manualCity: "من اختيارك",
   dir: ["شمال", "شمال شرق", "شرق", "جنوب شرق", "جنوب", "جنوب غرب", "غرب", "شمال غرب"],
 };
 
