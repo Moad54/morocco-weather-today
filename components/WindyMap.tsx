@@ -29,8 +29,8 @@ const ICONS: Record<LayerId, ReactNode> = {
 type SatKind = "true" | "ir" | "wv";
 const SAT: Record<SatKind, { layer: string; ext: string; max: number }> = {
   true: { layer: "MODIS_Terra_CorrectedReflectance_TrueColor", ext: "jpg", max: 9 },
-  ir: { layer: "MODIS_Terra_Brightness_Temp_Band31_Day", ext: "png", max: 7 },
-  wv: { layer: "MODIS_Terra_Water_Vapor_5km_Day", ext: "png", max: 6 },
+  ir: { layer: "MODIS_Aqua_Brightness_Temp_Band31_Day", ext: "png", max: 7 },
+  wv: { layer: "MODIS_Aqua_Water_Vapor_5km_Day", ext: "png", max: 6 },
 };
 const gibsUrl = (k: SatKind, date: string) =>
   `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${SAT[k].layer}/default/${date}/GoogleMapsCompatible_Level${SAT[k].max}/{z}/{y}/{x}.${SAT[k].ext}`;

@@ -5,30 +5,30 @@ import "leaflet/dist/leaflet.css";
 import Link from "next/link";
 import { ArrowLeft, LocateFixed, Minus, Pause, Play, Plus, RotateCcw, Satellite, Search } from "lucide-react";
 import { ESRI_ATTRIBUTION, ESRI_DARK_BASE, ESRI_DARK_REF } from "@/lib/basemaps";
+import { GIBS, daysAgoUTC, gibsUrl, probeGibsLatest, ymdUTC } from "@/lib/gibs";
 
 type Frame = { time: number; path: string };
 type RainData = { host: string; generated: number; radar?: { past?: Frame[] } };
-type LayerId = "base" | "terra" | "aqua" | "viirs" | "radar";
+type LayerId = "base" | "terra" | "aqua" | "viirs" | "ir" | "wv" | "radar";
 const LAYERS: { id: LayerId; label: string; detail: string }[] = [
   { id: "base", label: "Esri Dark Gray", detail: "خريطة أساسية داكنة" },
   { id: "terra", label: "NASA MODIS Terra · True Color", detail: "مرئيات فضائية ملونة حقيقية" },
   { id: "aqua", label: "NASA MODIS Aqua · True Color", detail: "مرئيات فضائية ملونة حقيقية" },
   { id: "viirs", label: "NASA VIIRS SNPP · True Color", detail: "مرئيات فضائية ملونة حقيقية" },
+  { id: "ir", label: "NASA MODIS Aqua · Infrared", detail: "الأشعة تحت الحمراء · حرارة قمم السحب" },
+  { id: "wv", label: "NASA MODIS Aqua · Water Vapor", detail: "بخار الماء في الغلاف الجوي" },
   { id: "radar", label: "RainViewer · Radar", detail: "رصد الهطول الراداري السابق فقط" },
 ];
-const gibsLayer: Record<Exclude<LayerId,"base"|"radar">,string> = {
-  terra: "MODIS_Terra_CorrectedReflectance_TrueColor",
-  aqua: "MODIS_Aqua_CorrectedReflectance_TrueColor",
-  viirs: "VIIRS_SNPP_CorrectedReflectance_TrueColor",
-};
-const ymd = (d: Date) => `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,"0")}-${String(d.getUTCDate()).padStart(2,"0")}`;
+const ymd = ymdUTC;
 const fmt = (s:number) => new Date(s*1000).toLocaleString("en-GB",{timeZone:"UTC",dateStyle:"medium",timeStyle:"short"})+" UTC";
 
 export default function SatelliteDashboard() {
   const mapEl = useRef<HTMLDivElement>(null), map = useRef<L.Map|null>(null);
   const base = useRef<L.TileLayer|null>(null), overlay = useRef<L.TileLayer|null>(null);
   const [layer,setLayer] = useState<LayerId>("terra");
-  const [date,setDate] = useState(()=>ymd(new Date(Date.now()-86400000)));
+  const [latest,setLatest] = useState<string|null>(null);
+  const [dayBack,setDayBack] = useState(0);
+  const date = latest ? ymd(new Date(Date.parse(latest+"T00:00:00Z")-dayBack*86400000)) : daysAgoUTC(1);
   const [rain,setRain] = useState<RainData|null>(null);
   const [rainError,setRainError] = useState(false);
   const [frame,setFrame] = useState(0);
@@ -58,6 +58,14 @@ export default function SatelliteDashboard() {
     return ()=>ac.abort();
   },[]);
 
+  // GIBS daily products can lag days/weeks: probe the newest date with real imagery per layer.
+  useEffect(()=>{
+    if(layer==="base"||layer==="radar")return;
+    let dead=false; setLatest(null); setDayBack(0);
+    probeGibsLatest(GIBS[layer]).then(d=>{if(!dead)setLatest(d);});
+    return ()=>{dead=true;};
+  },[layer]);
+
   useEffect(()=>{
     const m=map.current;if(!m)return;
     overlay.current?.remove();overlay.current=null;setLastTile("");
@@ -72,9 +80,9 @@ export default function SatelliteDashboard() {
       t.addTo(m);overlay.current=t;
       return ()=>{t.remove();if(overlay.current===t)overlay.current=null;};
     }
-    const id=gibsLayer[layer as keyof typeof gibsLayer];
-    const url=`https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${id}/default/${date}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`;
-    const t=L.tileLayer(url,{opacity,maxNativeZoom:9,maxZoom:10,attribution:'Imagery courtesy NASA Global Imagery Browse Services (GIBS)'});
+    const g=GIBS[layer];
+    const url=gibsUrl(g,date);
+    const t=L.tileLayer(url,{opacity,maxNativeZoom:g.max,maxZoom:10,attribution:'Imagery courtesy NASA Global Imagery Browse Services (GIBS)'});
     let loaded=false;
     t.on("tileload",()=>{loaded=true;setStatus(`NASA GIBS · ${LAYERS.find(x=>x.id===layer)?.label} · ${date} (UTC date)`);});
     t.on("tileerror",()=>{if(!loaded)setStatus("لا تتوفر بلاطات لهذه الطبقة/التاريخ أو تعذر الوصول إليها؛ جرّب تاريخاً أقدم");});
@@ -83,7 +91,13 @@ export default function SatelliteDashboard() {
   },[layer,date,rain,activeFrame,opacity]);
 
   useEffect(()=>{
-    if(!playing || frames.length<2)return;
+    if(!playing || layer==="radar" || !latest)return;
+    const id=window.setInterval(()=>setDayBack(v=>(v>=13?0:v+1)),1100);
+    return ()=>window.clearInterval(id);
+  },[playing,layer,latest]);
+
+  useEffect(()=>{
+    if(!playing || layer!=="radar" || frames.length<2)return;
     const id=window.setInterval(()=>setFrame(v=>(v+1)%frames.length),850);
     return ()=>window.clearInterval(id);
   },[playing,frames.length]);
@@ -144,9 +158,17 @@ export default function SatelliteDashboard() {
               <input aria-label="إطار الرادار" type="range" min={0} max={Math.max(0,frames.length-1)} value={Math.min(frame,Math.max(0,frames.length-1))} onChange={e=>setFrame(Number(e.target.value))} className="w-full" disabled={!frames.length}/>
               <div className="flex items-center justify-between gap-2"><button className="chip flex items-center gap-2 px-3 py-2 text-xs" onClick={()=>setPlaying(v=>!v)} disabled={frames.length<2}>{playing?<Pause size={14}/>:<Play size={14}/>} {playing?"إيقاف":"تشغيل"}</button><span className="text-xs text-white/60">{activeFrame?fmt(activeFrame.time):"غير متاح"}</span></div>
             </>:<>
-              <label className="block text-xs text-white/65">تاريخ الصورة (UTC)</label>
-              <input type="date" value={date} max={ymd(new Date(Date.now()-86400000))} onChange={e=>setDate(e.target.value)} className="w-full rounded-xl border border-white/10 bg-slate-900 px-3 py-2 text-sm"/>
-              <p className="text-xs text-white/50">قد لا تكون صورة اليوم متاحة فوراً؛ تاريخ الصورة ليس بالضرورة وقت الالتقاط، وقد تتأخر المعالجة حسب المنتج.</p>
+              <label className="block text-xs text-white/65">شريط زمني · آخر 14 يوماً متاحاً (UTC)</label>
+              <input aria-label="تاريخ صورة القمر الصناعي" type="range" min={0} max={13} step={1} value={13-dayBack} disabled={!latest}
+                onChange={e=>setDayBack(13-Number(e.target.value))} className="w-full"/>
+              <div className="flex items-center justify-between gap-2">
+                <button className="chip flex items-center gap-2 px-3 py-2 text-xs" onClick={()=>setPlaying(v=>!v)} disabled={!latest}>{playing?<Pause size={14}/>:<Play size={14}/>} {playing?"إيقاف":"تشغيل حركة السحب"}</button>
+                <span className="text-xs text-white/60" dir="ltr">{latest?date:"…"}</span>
+              </div>
+              <input type="date" value={date} max={latest??ymd(new Date())} disabled={!latest}
+                onChange={e=>{if(!latest||!e.target.value)return;const diff=Math.round((Date.parse(latest+"T00:00:00Z")-Date.parse(e.target.value+"T00:00:00Z"))/86400000);setDayBack(Math.max(0,Math.min(13,diff)));}}
+                className="w-full rounded-xl border border-white/10 bg-slate-900 px-3 py-2 text-sm"/>
+              <p className="text-xs text-white/50">{latest?`أحدث صورة متاحة فعلاً: ${latest} (UTC). منتجات GIBS اليومية قد تتأخر أياماً؛ الحركة هنا يوم-بيوم، ليست بثاً لحظياً.`:"جاري البحث عن أحدث صورة متاحة…"}</p>
             </>}
             <label className="block text-xs text-white/65">شفافية الطبقة: {Math.round(opacity*100)}%</label>
             <input type="range" min="0" max="1" step=".05" value={opacity} onChange={e=>setOpacity(Number(e.target.value))} className="w-full"/>

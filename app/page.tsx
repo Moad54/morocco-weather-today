@@ -100,7 +100,7 @@ export default function Page() {
   const message = problem === "rate" ? t.errRate : problem === "data" ? t.errData : t.errBody;
 
   return (
-    <main className="mx-auto max-w-[1560px] px-3 pb-4 pt-[calc(env(safe-area-inset-top,0px)+12px)] sm:px-5 lg:pb-8 lg:pe-6 lg:ps-28">
+    <main className="mx-auto max-w-[1560px] px-3 pb-32 pt-[calc(env(safe-area-inset-top,0px)+12px)] sm:px-5 lg:pb-8 lg:pe-6 lg:ps-28">
       <div className="shell">
         <Header lang={lang} t={t} onLang={setLang} theme={theme} onTheme={setTheme} sel={sel} onPick={setSel} alerts={alerts} />
 

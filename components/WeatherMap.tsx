@@ -10,6 +10,7 @@ import { num } from "@/lib/format";
 import { Forecast, Kind, MapLayer as Layer, compass, kind, startIdx } from "@/lib/weather";
 import { Glass } from "@/components/Glass";
 import { ESRI_ATTRIBUTION, ESRI_DARK_BASE, ESRI_DARK_REF, OSM_ATTRIBUTION, OSM_TILES } from "@/lib/basemaps";
+import { GIBS, daysAgoUTC, gibsUrl, probeGibsLatest } from "@/lib/gibs";
 
 interface Frames { host: string; radar?: { past?: { path: string }[] }; satellite?: { infrared?: { path: string }[] } }
 const isFrames = (j: unknown): j is Frames => !!j && typeof (j as Frames).host === "string" && (j as Frames).host.startsWith("https://");
@@ -18,9 +19,8 @@ interface TileSpec { url: string; ref?: string; opts: Record<string, unknown> }
 // Esri World Dark Gray: free, watermark-free dark basemap (CARTO now watermarks tiles). OSM is the fallback.
 const DARK: TileSpec = { url: ESRI_DARK_BASE, ref: ESRI_DARK_REF, opts: { attribution: ESRI_ATTRIBUTION, maxZoom: 16 } };
 const OSM: TileSpec = { url: OSM_TILES, opts: { attribution: OSM_ATTRIBUTION, maxZoom: 19 } };
-const SAT: TileSpec = { url: `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/${new Date(Date.now() - 86400000).toISOString().slice(0, 10)}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`, opts: { attribution: "Imagery courtesy NASA GIBS / EOSDIS", maxZoom: 9 } };
-/** Providers tried in order when tiles keep failing before a single tile has loaded. */
-const CHAIN: Record<"sat" | "other", TileSpec[]> = { sat: [SAT, DARK, OSM], other: [DARK, OSM] };
+/** Providers tried in order when tiles keep failing before a single tile has loaded. Satellite date is probed (GIBS lags). */
+const satSpec = (date: string): TileSpec => ({ url: gibsUrl(GIBS.terra, date), opts: { attribution: "Imagery courtesy NASA GIBS / EOSDIS", maxZoom: 9 } });
 const TILE_ERRORS_BEFORE_FALLBACK = 4;
 
 const EMOJI: Record<Kind, string> = { clear: "☀️", partly: "⛅", cloudy: "☁️", fog: "🌫️", drizzle: "🌦️", rain: "🌧️", snow: "❄️", storm: "⛈️" };
@@ -43,6 +43,8 @@ export default function WeatherMap({ all, sel, lang, t, onPick, layer, onLayer }
   const [baseMsg, setBaseMsg] = useState<"" | "basemap" | "tiles">("");
   const [ovMsg, setOvMsg] = useState<"" | "radar" | "cloud">("");
   const [zoom, setZoom] = useState(5);
+  const [satDate, setSatDate] = useState<string | null>(null);
+  useEffect(() => { let dead = false; probeGibsLatest(GIBS.terra).then((d) => { if (!dead) setSatDate(d ?? daysAgoUTC(1)); }); return () => { dead = true; }; }, []);
 
   useEffect(() => {
     if (!el.current || map.current) return;
@@ -72,7 +74,7 @@ export default function WeatherMap({ all, sel, lang, t, onPick, layer, onLayer }
   useEffect(() => {
     const m = map.current; if (!m) return;
     let dead = false, loaded = false, errors = 0, step = 0;
-    const chain = CHAIN[layer === "sat" ? "sat" : "other"];
+    const chain = layer === "sat" ? [satSpec(satDate ?? daysAgoUTC(1)), DARK, OSM] : [DARK, OSM];
     setBaseMsg("");
     const mount = () => {
       base.current?.remove();
@@ -91,7 +93,7 @@ export default function WeatherMap({ all, sel, lang, t, onPick, layer, onLayer }
     };
     mount();
     return () => { dead = true; base.current?.remove(); base.current = null; refLayer.current?.remove(); refLayer.current = null; };
-  }, [layer]);
+  }, [layer, satDate]);
 
   // Radar overlay. RainViewer retired its satellite/infrared data on 1 Jan 2026, so the cloud layer is used only if the API still advertises frames.
   useEffect(() => {
@@ -114,7 +116,7 @@ export default function WeatherMap({ all, sel, lang, t, onPick, layer, onLayer }
   useEffect(() => {
     pins.current?.clearLayers(); markers.current.clear();
     // Label density by zoom: original 21 major cities first, then the rest — no crowded overlap.
-    const limit = zoom < 6 ? 21 : zoom < 7 ? 45 : CITIES.length;
+    const limit = zoom <= 5 ? 12 : zoom < 7 ? 21 : zoom < 8 ? 45 : CITIES.length;
     CITIES.forEach((c, i) => {
       if (i >= limit && c.id !== selRef.current) return;
       const f = all[i]; if (!f) return;
