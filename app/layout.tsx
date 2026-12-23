@@ -9,9 +9,9 @@ const arabic = Noto_Sans_Arabic({ subsets: ["arabic"], variable: "--font-arabic"
 export const viewport: Viewport = { viewportFit: "cover", themeColor: "#0b0b0e", width: "device-width", initialScale: 1 };
 
 export const metadata: Metadata = {
-  title: "Morocco Weather Today",
-  description: "Live weather, 7-day forecasts, rain probability, radar and alerts across Morocco. Powered by Open-Meteo.",
-  applicationName: "Morocco Weather Today",
+  title: "Morocco Weather 24",
+  description: "Morocco Weather 24 — Windy-style interactive weather map for Morocco: temperature, rain, wind, satellite, radar and 10-day forecasts. Data: Open-Meteo, NASA GIBS, RainViewer.",
+  applicationName: "Morocco Weather 24",
   manifest: "/manifest.webmanifest",
   icons: { icon: [{ url: "/icons/favicon-32.png", sizes: "32x32", type: "image/png" }], apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }] },
   appleWebApp: { capable: true, title: "Maroc Météo", statusBarStyle: "black-translucent" },
