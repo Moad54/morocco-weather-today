@@ -26,6 +26,13 @@ const en = {
   lvl: { yellow: "Be aware", orange: "Be prepared", red: "Take action" },
   at: { wind: "Strong wind gusts", rain: "Heavy rain", heat: "Extreme heat", storm: "Thunderstorms" },
   wc: { clear: "Clear", partly: "Partly cloudy", cloudy: "Overcast", fog: "Fog", drizzle: "Drizzle", rain: "Rain", snow: "Snow", storm: "Thunderstorm" },
+  layers: { temp: "Temperature", feels: "Feels like", rain: "Rain", snow: "Snowfall", wind: "Wind", gusts: "Wind gusts", pressure: "Pressure", clouds: "Clouds", humidity: "Humidity", fog: "Fog / visibility", snowdepth: "Snow depth", waves: "Waves", dust: "Dust", satellite: "Satellite", radar: "Radar", freezing: "Freezing level", storm: "Thunderstorms" },
+  model: "Model", modelNote: "Model forecast data (Open-Meteo) — not station observations.",
+  tlPlay: "Play", tlPause: "Pause", validAt: "Valid", layerMenu: "Layers", pointForecast: "Point forecast",
+  hourlyChart: "Hourly", days10: "10 days", obsNote: "Model forecast — not station observations",
+  satTrue: "True color", satIR: "Infrared", satWV: "Water vapor", satDate: "Imagery date", radarPast: "Radar (past 2 hours, RainViewer)",
+  dataUnavailable: "This layer's data is unavailable right now.", searchGlobal: "Search any place", speed: "Speed",
+  valueHere: "Value here", gridNote: "Grid covers Morocco and surroundings; outside it no layer is drawn.",
   dir: ["N", "NE", "E", "SE", "S", "SW", "W", "NW"],
 };
 
@@ -54,6 +61,13 @@ const fr: typeof en = {
   lvl: { yellow: "Soyez attentif", orange: "Soyez prêt", red: "Agissez" },
   at: { wind: "Fortes rafales", rain: "Fortes pluies", heat: "Chaleur extrême", storm: "Orages" },
   wc: { clear: "Dégagé", partly: "Partiellement nuageux", cloudy: "Couvert", fog: "Brouillard", drizzle: "Bruine", rain: "Pluie", snow: "Neige", storm: "Orage" },
+  layers: { temp: "Température", feels: "Ressenti", rain: "Pluie", snow: "Chutes de neige", wind: "Vent", gusts: "Rafales", pressure: "Pression", clouds: "Nuages", humidity: "Humidité", fog: "Brouillard / visibilité", snowdepth: "Épaisseur de neige", waves: "Vagues", dust: "Poussière", satellite: "Satellite", radar: "Radar", freezing: "Isotherme 0 °C", storm: "Orages" },
+  model: "Modèle", modelNote: "Données de modèle (Open-Meteo) — pas des observations de station.",
+  tlPlay: "Lecture", tlPause: "Pause", validAt: "Valable", layerMenu: "Couches", pointForecast: "Prévision du point",
+  hourlyChart: "Horaire", days10: "10 jours", obsNote: "Prévision de modèle — pas des observations de station",
+  satTrue: "Couleurs réelles", satIR: "Infrarouge", satWV: "Vapeur d'eau", satDate: "Date des images", radarPast: "Radar (2 dernières heures, RainViewer)",
+  dataUnavailable: "Les données de cette couche sont indisponibles pour le moment.", searchGlobal: "Rechercher un lieu", speed: "Vitesse",
+  valueHere: "Valeur ici", gridNote: "La grille couvre le Maroc et ses environs ; en dehors, aucune couche n'est dessinée.",
   dir: ["N", "NE", "E", "SE", "S", "SO", "O", "NO"],
 };
 
@@ -82,6 +96,13 @@ const ar: typeof en = {
   lvl: { yellow: "انتباه", orange: "استعداد", red: "تحرك" },
   at: { wind: "هبات رياح قوية", rain: "أمطار غزيرة", heat: "حرارة شديدة", storm: "عواصف رعدية" },
   wc: { clear: "صافٍ", partly: "غائم جزئيًا", cloudy: "غائم", fog: "ضباب", drizzle: "رذاذ", rain: "مطر", snow: "ثلج", storm: "عاصفة رعدية" },
+  layers: { temp: "الحرارة", feels: "الإحساس بالحرارة", rain: "المطر", snow: "تساقط الثلج", wind: "الرياح", gusts: "هبات الرياح", pressure: "الضغط الجوي", clouds: "السحب", humidity: "الرطوبة", fog: "الضباب / الرؤية", snowdepth: "سمك الثلج", waves: "الأمواج", dust: "الغبار", satellite: "القمر الصناعي", radar: "الرادار", freezing: "مستوى التجمد", storm: "العواصف الرعدية" },
+  model: "النموذج", modelNote: "بيانات نموذج عددي (Open-Meteo) — ليست رصدًا من محطات.",
+  tlPlay: "تشغيل", tlPause: "إيقاف", validAt: "صالح في", layerMenu: "الطبقات", pointForecast: "توقعات النقطة",
+  hourlyChart: "بالساعة", days10: "10 أيام", obsNote: "توقعات نموذج — ليست رصدًا من محطات",
+  satTrue: "ألوان حقيقية", satIR: "الأشعة تحت الحمراء", satWV: "بخار الماء", satDate: "تاريخ الصور", radarPast: "الرادار (آخر ساعتين، RainViewer)",
+  dataUnavailable: "بيانات هذه الطبقة غير متاحة حاليًا.", searchGlobal: "ابحث عن أي مكان", speed: "السرعة",
+  valueHere: "القيمة هنا", gridNote: "الشبكة تغطي المغرب وجوارَه؛ خارجها لا تُرسم أي طبقة.",
   dir: ["شمال", "شمال شرق", "شرق", "جنوب شرق", "جنوب", "جنوب غرب", "غرب", "شمال غرب"],
 };
 

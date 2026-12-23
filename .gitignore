@@ -5,3 +5,6 @@ out
 .vercel
 *.tsbuildinfo
 .DS_Store
+
+preview-shots/
+*.zip

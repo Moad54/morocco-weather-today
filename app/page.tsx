@@ -1,7 +1,7 @@
 "use client";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, RefreshCw, Satellite } from "lucide-react";
+import { AlertTriangle, Map as MapIcon, RefreshCw, Satellite } from "lucide-react";
 import { CITIES } from "@/lib/cities";
 import { T } from "@/lib/i18n";
 import { useLang } from "@/lib/useLang";
@@ -121,7 +121,7 @@ export default function Page() {
 
         {all && (
           <div className="mt-6 space-y-5">
-            <div className="flex justify-end"><a href="/satellite" className="chip inline-flex items-center gap-2 px-4 py-2 text-sm"><Satellite size={16}/> الأقمار الصناعية والرادار</a></div>
+            <div className="flex flex-wrap justify-end gap-2"><a href="/map" className="chip inline-flex items-center gap-2 px-4 py-2 text-sm" data-on="true"><MapIcon size={16}/>{t.fullMap} · Windy</a><a href="/satellite" className="chip inline-flex items-center gap-2 px-4 py-2 text-sm"><Satellite size={16}/> الأقمار الصناعية والرادار</a></div>
             {problem && <p className="text-center text-xs text-orange-300" role="alert">{typeof navigator !== "undefined" && !navigator.onLine ? t.offlineNote : t.stale}</p>}
 
             <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
