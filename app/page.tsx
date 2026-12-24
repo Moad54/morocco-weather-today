@@ -25,7 +25,7 @@ import { SunCard } from "@/components/SunCard";
 import { ThunderCard } from "@/components/ThunderCard";
 import { DaySel, WeeklyForecast } from "@/components/WeeklyForecast";
 
-const WindyMap = dynamic(() => import("@/components/WindyMap"), { ssr: false, loading: () => <div className="skeleton h-[600px] sm:h-[640px]" /> });
+const ZoomSatMap = dynamic(() => import("@/components/ZoomSatMap"), { ssr: false, loading: () => <div className="skeleton h-[540px] sm:h-[640px]" /> });
 
 
 type Problem = "network" | "rate" | "data";
@@ -178,7 +178,7 @@ export default function Page() {
 
             {/* Map, satellite and records never depend on the cities fetch. */}
             <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
-              <section id="map" aria-label={t.weatherMap} className="min-w-0"><MapBoundary t={t}><WindyMap lang={lang} t={t} onLang={setLang} embedded /></MapBoundary></section>
+              <section id="map" aria-label={t.weatherMap} className="min-w-0"><MapBoundary t={t}><ZoomSatMap all={all} lang={lang} t={t} onPick={pick} /></MapBoundary></section>
               {all && (
               <div className="relative h-[480px] xl:h-auto">
                 <div className="h-full xl:absolute xl:inset-0"><CitiesPanel all={all} sel={sel} lang={lang} t={t} onPick={pick} /></div>
