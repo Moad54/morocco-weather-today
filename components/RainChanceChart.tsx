@@ -9,15 +9,15 @@ interface Bar { label: string; full: string; p: number | null; mm: number | null
 
 const W = 400, H = 214, PL = 38, PR = 8, PT = 16, PB = 28;
 
-/** Real precipitation-probability chart: hourly for one day, or the daily maximum for the next 7 days. Values come straight from Open-Meteo. */
+/** Real precipitation-probability chart: hourly for one day, or the daily maximum for all forecast days (up to 16). Values come straight from Open-Meteo. */
 export function RainChanceChart({ f, lang, t, sel }: { f: Forecast; lang: Lang; t: Dict; sel: DaySel }) {
   const [hover, setHover] = useState<number | null>(null);
   const week = sel === "week";
   const bars: Bar[] = [];
   if (week) {
-    f.daily.time.slice(0, 7).forEach((day, i) => bars.push({
+    f.daily.time.forEach((day, i) => bars.push({
       label: weekday(lang, day, "short"), full: weekday(lang, day, "long"), p: f.daily.precipitation_probability_max[i] ?? null,
-      mm: f.daily.precipitation_sum[i] ?? null, now: i === 0, tick: true,
+      mm: f.daily.precipitation_sum[i] ?? null, now: i === 0, tick: i % 2 === 0,
     }));
   } else {
     const day = f.daily.time[sel];

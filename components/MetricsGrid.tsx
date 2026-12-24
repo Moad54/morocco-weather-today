@@ -1,4 +1,4 @@
-import { CloudRain, Droplets, Gauge, Navigation, Umbrella, Wind } from "lucide-react";
+import { Cloud, CloudRain, Droplets, Eye, Gauge, Navigation, Umbrella, Wind } from "lucide-react";
 import { ReactNode } from "react";
 import { Dict } from "@/lib/i18n";
 import { compass, Forecast, startIdx } from "@/lib/weather";
@@ -25,6 +25,8 @@ export function MetricsGrid({ f, t }: { f: Forecast; t: Dict }) {
         <Tile icon={<Gauge {...ic} />} label={t.pressure} value={`${Math.round(c.pressure_msl)} hPa`} />
         <Tile icon={<CloudRain {...ic} />} label={t.rainNow} value={`${c.precipitation.toFixed(1)} ${t.mm}`} />
         <Tile icon={<Umbrella {...ic} />} label={t.prob} value={`${f.hourly.precipitation_probability[startIdx(f)] ?? 0}%`} />
+        {c.cloud_cover != null && <Tile icon={<Cloud {...ic} />} label={t.cloud} value={`${Math.round(c.cloud_cover)}%`} />}
+        {f.hourly.visibility?.[startIdx(f)] != null && <Tile icon={<Eye {...ic} />} label={t.visibility} value={`${((f.hourly.visibility[startIdx(f)] ?? 0) / 1000).toFixed(1)} ${t.km}`} />}
       </div>
     </Glass>
   );

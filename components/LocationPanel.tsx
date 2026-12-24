@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { Droplets, Gauge, Navigation, RefreshCw, Thermometer, Cloud, CloudRain, Wind, X } from "lucide-react";
+import { Droplets, Eye, Gauge, Navigation, RefreshCw, Thermometer, Cloud, CloudRain, Wind, X } from "lucide-react";
 import { CITIES, cityName } from "@/lib/cities";
 import { Dict, Lang } from "@/lib/i18n";
 import { num, weekday } from "@/lib/format";
@@ -11,7 +11,7 @@ export interface Pt { lat: number; lon: number; label?: string }
 interface PointData {
   current: { time: string; temperature_2m: number; apparent_temperature: number; relative_humidity_2m: number; pressure_msl: number;
     wind_speed_10m: number; wind_direction_10m: number; wind_gusts_10m: number; precipitation: number; cloud_cover: number; weather_code: number; is_day: number };
-  hourly: { time: string[]; temperature_2m: (number | null)[]; precipitation: (number | null)[]; weather_code: (number | null)[] };
+  hourly: { time: string[]; temperature_2m: (number | null)[]; precipitation: (number | null)[]; weather_code: (number | null)[]; visibility?: (number | null)[] };
   daily: { time: string[]; weather_code: (number | null)[]; temperature_2m_max: (number | null)[]; temperature_2m_min: (number | null)[];
     precipitation_sum: (number | null)[]; snowfall_sum: (number | null)[] };
 }
@@ -115,10 +115,11 @@ export function LocationPanel({ pt, lang, t, model, onClose }: { pt: Pt; lang: L
             <Tile icon={<Gauge size={13} />} label={t.pressure} v={`${Math.round(c.pressure_msl)} hPa`} />
             <Tile icon={<CloudRain size={13} />} label={t.rainNow} v={`${c.precipitation.toFixed(1)} ${t.mm}`} />
             <Tile icon={<Cloud size={13} />} label={t.cloud} v={`${c.cloud_cover}%`} />
+            {(() => { const vi = d.hourly.visibility?.[Math.max(0, d.hourly.time.findIndex((x) => x >= c.time.slice(0, 13) + ":00"))]; return vi != null ? <Tile icon={<Eye size={13} />} label={t.visibility} v={`${(vi / 1000).toFixed(1)} ${t.km}`} /> : null; })()}
           </div>
           <HourlyChart d={d} lang={lang} t={t} />
           <div className="chip !rounded-2xl p-3">
-            <p className="mb-2 text-xs text-white/60">{t.days10}</p>
+            <p className="mb-2 text-xs text-white/60">{d.daily.time.length} · {t.days10}</p>
             <ul className="divide-y divide-white/5">
               {d.daily.time.map((day, i) => {
                 const mn = d.daily.temperature_2m_min[i], mx = d.daily.temperature_2m_max[i];

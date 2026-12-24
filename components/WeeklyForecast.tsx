@@ -11,7 +11,7 @@ interface Props { f: Forecast; lang: Lang; t: Dict; sel: DaySel; onSel: (s: DayS
 
 export function WeeklyForecast({ f, lang, t, sel, onSel }: Props) {
   const d = f.daily, c = f.current;
-  const days = d.time.slice(0, 7);
+  const days = d.time; // all forecast days returned (up to 16)
   const tabs: [DaySel, string][] = [[0, t.today], [1, t.tomorrow], ["week", t.next7]];
   const pop = (i: number) => (d.precipitation_probability_max[i] == null ? "–" : `${num(lang, d.precipitation_probability_max[i])}%`);
 
