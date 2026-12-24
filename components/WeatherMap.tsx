@@ -20,7 +20,7 @@ interface TileSpec { url: string; ref?: string; opts: Record<string, unknown> }
 const DARK: TileSpec = { url: ESRI_DARK_BASE, ref: ESRI_DARK_REF, opts: { attribution: ESRI_ATTRIBUTION, maxZoom: 16 } };
 const OSM: TileSpec = { url: OSM_TILES, opts: { attribution: OSM_ATTRIBUTION, maxZoom: 19 } };
 /** Providers tried in order when tiles keep failing before a single tile has loaded. Satellite date is probed (GIBS lags). */
-const satSpec = (date: string): TileSpec => ({ url: gibsUrl(GIBS.terra, date), opts: { attribution: "Imagery courtesy NASA GIBS / EOSDIS", maxZoom: 9 } });
+const satSpec = (date: string): TileSpec => ({ url: gibsUrl(GIBS.aqua, date), opts: { attribution: "Imagery courtesy NASA GIBS / EOSDIS", maxZoom: 9 } });
 const TILE_ERRORS_BEFORE_FALLBACK = 4;
 
 const EMOJI: Record<Kind, string> = { clear: "☀️", partly: "⛅", cloudy: "☁️", fog: "🌫️", drizzle: "🌦️", rain: "🌧️", snow: "❄️", storm: "⛈️" };
@@ -44,7 +44,7 @@ export default function WeatherMap({ all, sel, lang, t, onPick, layer, onLayer }
   const [ovMsg, setOvMsg] = useState<"" | "radar" | "cloud">("");
   const [zoom, setZoom] = useState(5);
   const [satDate, setSatDate] = useState<string | null>(null);
-  useEffect(() => { let dead = false; probeGibsLatest(GIBS.terra).then((d) => { if (!dead) setSatDate(d ?? daysAgoUTC(1)); }); return () => { dead = true; }; }, []);
+  useEffect(() => { let dead = false; probeGibsLatest(GIBS.aqua).then((d) => { if (!dead) setSatDate(d ?? daysAgoUTC(1)); }); return () => { dead = true; }; }, []);
 
   useEffect(() => {
     if (!el.current || map.current) return;

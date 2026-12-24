@@ -34,7 +34,7 @@ export function probeGibsLatest(g: GibsLayer): Promise<string | null> {
         const r = await fetch(gibsUrl(g, d).replace("{z}", "5").replace("{y}", "12").replace("{x}", "15"));
         if (!r.ok) continue;
         const blob = await r.blob();
-        if (blob.type.startsWith("image/") && blob.size > 1200) return d;
+        if (blob.type.startsWith("image/") && blob.size > 4000) return d;
       } catch { /* keep probing older dates */ }
     }
     return null;

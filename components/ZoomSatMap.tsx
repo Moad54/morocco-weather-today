@@ -8,6 +8,7 @@ import "leaflet/dist/leaflet.css";
 import { Cloud, CloudRain, Droplets, Gauge, LocateFixed, Maximize, Minus, Moon, Pause, Play, Plus, RefreshCw, Satellite, Snowflake, Sun, Thermometer, Tornado, Wind, X } from "lucide-react";
 import { ESRI_ATTRIBUTION, ESRI_DARK_REF, OSM_ATTRIBUTION, OSM_TILES, WIKIMEDIA_ATTRIBUTION, WIKIMEDIA_TILES } from "@/lib/basemaps";
 import { GIBS, gibsUrl, probeGibsLatest, ymdUTC } from "@/lib/gibs";
+import { EUMET_ATTRIBUTION, EUMET_FRAMES, EUMET_LAYERS, EUMET_STEP_MIN, EUMET_WMS, eumetTimeISO, probeEumetLatest } from "@/lib/eumetsat";
 import { CITIES } from "@/lib/cities";
 import { fetchGrid, nowIndex, sampleVar, sampleWindUV, type GridData } from "@/lib/grid";
 import { colorAt, layerDef, type LayerId as GridLayerId } from "@/lib/layers";
@@ -24,9 +25,9 @@ const CITY_VAR: Partial<Record<LayerId, string>> = {
 };
 
 const LABELS: Record<Lang, Record<string, string>> = {
-  ar: { satellite: "القمر الصناعي", wind: "الرياح", rain: "المطر", temp: "الحرارة", clouds: "السحب", snow: "الثلج", pressure: "الضغط", humidity: "الرطوبة", gusts: "هبات الرياح", day: "النهار", night: "الليل", play: "تشغيل", pause: "إيقاف", now: "الآن", radar: "رادار", err: "تعذر تحميل بيانات هذه الطبقة حالياً", retry: "إعادة المحاولة", loading: "جاري البحث عن أحدث صورة متاحة فعلاً…", daily: "صور يومية، الحركة يوم-بيوم وليست بثاً لحظياً", imagery: "تاريخ الصورة", latest: "أحدث صورة متاحة", radarAt: "إطار الرادار", morocco: "المغرب", northAfrica: "شمال إفريقيا", observed: "وقت الرصد", frequency: "صور يومية من NASA، تُحدَّث مرة في اليوم تقريباً وليست بثاً لحظياً", updated: "آخر تحديث", model: "نموذج Open-Meteo", past: "الماضي", forecast: "التوقعات", tap: "اضغط على أي مكان لمعرفة الطقس فيه", unavailable: "هذه الطبقة غير متاحة حالياً من المصدر المجاني" },
-  fr: { satellite: "Satellite", wind: "Vent", rain: "Pluie", temp: "Température", clouds: "Nuages", snow: "Neige", pressure: "Pression", humidity: "Humidité", gusts: "Rafales", day: "Jour", night: "Nuit", play: "Lecture", pause: "Pause", now: "Maintenant", radar: "Radar", err: "Données de cette couche indisponibles pour le moment", retry: "Réessayer", loading: "Recherche de la dernière image réellement disponible…", daily: "Images quotidiennes, animation jour par jour, pas un flux en direct", imagery: "Image du", latest: "Dernière image disponible", radarAt: "Image radar", morocco: "Maroc", northAfrica: "Afrique du Nord", observed: "Observation", frequency: "Images quotidiennes NASA, mises à jour environ une fois par jour, pas un flux en direct", updated: "Mis à jour", model: "Modèle Open-Meteo", past: "Passé", forecast: "Prévision", tap: "Touchez un endroit pour sa météo", unavailable: "Cette couche est indisponible via la source gratuite" },
-  en: { satellite: "Satellite", wind: "Wind", rain: "Rain", temp: "Temperature", clouds: "Clouds", snow: "Snow", pressure: "Pressure", humidity: "Humidity", gusts: "Gusts", day: "Day", night: "Night", play: "Play", pause: "Pause", now: "Now", radar: "Radar", err: "This layer's data is unavailable right now", retry: "Retry", loading: "Finding the latest imagery actually available…", daily: "Daily imagery, day-by-day animation, not a live stream", imagery: "Imagery date", latest: "Latest available imagery", radarAt: "Radar frame", morocco: "Morocco", northAfrica: "North Africa", observed: "Observed", frequency: "Daily NASA imagery, updated about once a day, not a live stream", updated: "Updated", model: "Open-Meteo model", past: "Past", forecast: "Forecast", tap: "Tap anywhere for its weather", unavailable: "This layer is unavailable from the free source right now" },
+  ar: { satellite: "القمر الصناعي", wind: "الرياح", rain: "المطر", temp: "الحرارة", clouds: "السحب", snow: "الثلج", pressure: "الضغط", humidity: "الرطوبة", gusts: "هبات الرياح", day: "النهار", night: "الليل", play: "تشغيل", pause: "إيقاف", now: "الآن", radar: "رادار", err: "تعذر تحميل بيانات هذه الطبقة حالياً", retry: "إعادة المحاولة", loading: "جاري البحث عن أحدث صورة متاحة فعلاً…", daily: "صور كل 10 دقائق، الحركة عبر آخر 3 ساعات", imagery: "تاريخ الصورة", latest: "أحدث صورة متاحة", radarAt: "إطار الرادار", morocco: "المغرب", northAfrica: "شمال إفريقيا", observed: "وقت الرصد", frequency: "صور قمر صناعي كل 10 دقائق (EUMETSAT)", updated: "آخر تحديث", model: "نموذج Open-Meteo", past: "الماضي", forecast: "التوقعات", tap: "اضغط على أي مكان لمعرفة الطقس فيه", unavailable: "هذه الطبقة غير متاحة حالياً من المصدر المجاني" },
+  fr: { satellite: "Satellite", wind: "Vent", rain: "Pluie", temp: "Température", clouds: "Nuages", snow: "Neige", pressure: "Pression", humidity: "Humidité", gusts: "Rafales", day: "Jour", night: "Nuit", play: "Lecture", pause: "Pause", now: "Maintenant", radar: "Radar", err: "Données de cette couche indisponibles pour le moment", retry: "Réessayer", loading: "Recherche de la dernière image réellement disponible…", daily: "Images toutes les 10 minutes, animation sur 3 heures", imagery: "Image du", latest: "Dernière image disponible", radarAt: "Image radar", morocco: "Maroc", northAfrica: "Afrique du Nord", observed: "Observation", frequency: "Images satellite toutes les 10 minutes (EUMETSAT)", updated: "Mis à jour", model: "Modèle Open-Meteo", past: "Passé", forecast: "Prévision", tap: "Touchez un endroit pour sa météo", unavailable: "Cette couche est indisponible via la source gratuite" },
+  en: { satellite: "Satellite", wind: "Wind", rain: "Rain", temp: "Temperature", clouds: "Clouds", snow: "Snow", pressure: "Pressure", humidity: "Humidity", gusts: "Gusts", day: "Day", night: "Night", play: "Play", pause: "Pause", now: "Now", radar: "Radar", err: "This layer's data is unavailable right now", retry: "Retry", loading: "Finding the latest imagery actually available…", daily: "10-minute imagery, animation over the last 3 hours", imagery: "Imagery date", latest: "Latest available imagery", radarAt: "Radar frame", morocco: "Morocco", northAfrica: "North Africa", observed: "Observed", frequency: "Satellite imagery every 10 minutes (EUMETSAT)", updated: "Updated", model: "Open-Meteo model", past: "Past", forecast: "Forecast", tap: "Tap anywhere for its weather", unavailable: "This layer is unavailable from the free source right now" },
 };
 
 // Default view: all of North Africa, Mauritania -> Egypt incl. Mediterranean coast.
@@ -68,6 +69,8 @@ export default function ZoomSatMap({ all, lang, t, onPick }: { all: Forecast[] |
   const [latest, setLatest] = useState<string | null>(null);
   const [probeFail, setProbeFail] = useState(false);
   const [dayBack, setDayBack] = useState(0);
+  const [satLatest, setSatLatest] = useState<number | null>(null); // EUMETView latest frame ms
+  const [satLive, setSatLive] = useState(false); // true = EUMETView 10-min, false = GIBS fallback
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [frames, setFrames] = useState<Frame[]>([]);
@@ -83,8 +86,9 @@ export default function ZoomSatMap({ all, lang, t, onPick }: { all: Forecast[] |
   const [point, setPoint] = useState<{ lat: number; lon: number } | null>(null);
   const [viewTick, setViewTick] = useState(0);
   const s = LABELS[lang];
-  const gibsKey = night ? "ir" : "terra";
+  const gibsKey = night ? "ir" : "aqua";
   const date = latest ? ymdUTC(new Date(Date.parse(latest + "T00:00:00Z") - dayBack * 86400000)) : null;
+  const satFrameMs = satLatest != null ? satLatest - dayBack * EUMET_STEP_MIN * 60000 : null;
   const def = layer !== "satellite" ? layerDef(layer as GridLayerId) : null;
   const grid = def?.group ? grids[def.group] ?? null : null;
   const mainGrid = grids.main ?? null;
@@ -151,13 +155,18 @@ export default function ZoomSatMap({ all, lang, t, onPick }: { all: Forecast[] |
   }, [def?.group, layer, point, particlesOn, ensureGrid, retryTick]);
   useEffect(() => { if (mainGrid && hour == null) setHour(nowIndex(mainGrid)); }, [mainGrid, hour]);
 
-  // Probe newest real GIBS date for satellite imagery.
+  // Satellite: EUMETSAT EUMETView 10-minute geostationary imagery first
+  // (near-live); NASA GIBS daily only as fallback if EUMETView is down.
   useEffect(() => {
     if (layer !== "satellite") return;
-    let dead = false; setLatest(null); setProbeFail(false); setDayBack(0);
-    probeGibsLatest(GIBS[gibsKey]).then((d) => { if (dead) return; setLatest(d); setProbeFail(!d); });
+    let dead = false; setLatest(null); setSatLatest(null); setSatLive(false); setProbeFail(false); setDayBack(0);
+    probeEumetLatest(night).then((t) => {
+      if (dead) return;
+      if (t != null) { setSatLatest(t); setSatLive(true); return; }
+      probeGibsLatest(GIBS[gibsKey]).then((d) => { if (dead) return; setLatest(d); setProbeFail(!d); });
+    });
     return () => { dead = true; };
-  }, [layer, gibsKey, retryTick]);
+  }, [layer, gibsKey, night, retryTick]);
 
   // RainViewer radar frames (rain layer overlay).
   useEffect(() => {
@@ -174,6 +183,18 @@ export default function ZoomSatMap({ all, lang, t, onPick }: { all: Forecast[] |
   useEffect(() => {
     const m = map.current; if (!m) return;
     overlay.current?.remove(); overlay.current = null;
+    if (layer === "satellite" && satLive && satFrameMs != null) {
+      const tl = L.tileLayer.wms(EUMET_WMS, {
+        layers: night ? EUMET_LAYERS.night : EUMET_LAYERS.day,
+        format: "image/png", transparent: true, opacity: 0.96, maxZoom: 10,
+        className: night ? "sat-bright" : undefined,
+        attribution: EUMET_ATTRIBUTION,
+        // @ts-expect-error WMS TIME dimension param
+        time: eumetTimeISO(satFrameMs),
+      });
+      tl.addTo(m); overlay.current = tl;
+      return () => { tl.remove(); if (overlay.current === tl) overlay.current = null; };
+    }
     if (layer === "satellite" && date) {
       const g = GIBS[gibsKey];
       const tl = L.tileLayer(gibsUrl(g, date), { opacity: 0.92, className: gibsKey === "ir" ? "sat-bright" : undefined, maxNativeZoom: g.max, maxZoom: 10, attribution: "Imagery courtesy NASA GIBS / EOSDIS" });
@@ -185,7 +206,7 @@ export default function ZoomSatMap({ all, lang, t, onPick }: { all: Forecast[] |
       tl.addTo(m); overlay.current = tl;
       return () => { tl.remove(); if (overlay.current === tl) overlay.current = null; };
     }
-  }, [layer, date, gibsKey, radarOn, frames, frame, rainHost, viewTick]);
+  }, [layer, date, gibsKey, satLive, satFrameMs, night, radarOn, frames, frame, rainHost, viewTick]);
 
   // Color field canvas for grid layers (interpolated; city-IDW fallback).
   const layerUnavailable = !!def && !grid && !!gridErr[def.group ?? ""] && !(CITY_VAR[layer] && all);
@@ -324,8 +345,9 @@ export default function ZoomSatMap({ all, lang, t, onPick }: { all: Forecast[] |
   useEffect(() => {
     if (!playing) return;
     if (layer === "satellite") {
-      if (!latest) return;
-      const id = window.setInterval(() => setDayBack((v) => (v <= 0 ? 13 : v - 1)), 1100 / speed);
+      const maxBack = satLive ? EUMET_FRAMES - 1 : 13;
+      if (!satLive && !latest) return;
+      const id = window.setInterval(() => setDayBack((v) => (v <= 0 ? maxBack : v - 1)), (satLive ? 650 : 1100) / speed);
       return () => window.clearInterval(id);
     }
     if (layer === "rain" && radarOn) {
@@ -339,7 +361,7 @@ export default function ZoomSatMap({ all, lang, t, onPick }: { all: Forecast[] |
       return next >= times.length - 1 ? 0 : next;
     }), 110);
     return () => window.clearInterval(id);
-  }, [playing, layer, latest, radarOn, frames.length, times.length, speed, nowIdx]);
+  }, [playing, layer, latest, satLive, radarOn, frames.length, times.length, speed, nowIdx]);
 
   const goNow = () => {
     if (layer === "satellite") setDayBack(0);
@@ -376,12 +398,14 @@ export default function ZoomSatMap({ all, lang, t, onPick }: { all: Forecast[] |
   const ctrl = "grid h-10 w-10 place-items-center rounded-full text-white shadow-lg backdrop-blur";
   const ctrlStyle = { background: "rgba(11,18,32,.78)" } as const;
   const validLabel = layer === "satellite"
-    ? date ? `${date} UTC` : "…"
+    ? satLive && satFrameMs != null ? fmtUTC(satFrameMs / 1000) : date ? `${date} UTC` : "…"
     : layer === "rain" && radarOn
       ? frames[frame] ? fmtUTC(frames[frame].time) : "…"
       : times[Math.round(h)] ? `${times[Math.round(h)].replace("T", " ")} · ${h < nowIdx - 0.5 ? s.past : h > nowIdx + 0.5 ? s.forecast : s.now}` : "…";
   const sourceLine = layer === "satellite"
-    ? `NASA GIBS / EOSDIS · ${latest ? `${s.observed}: ${date ?? latest} UTC · ${s.latest}: ${latest} UTC · ${s.frequency}` : s.loading}`
+    ? satLive && satLatest != null
+      ? `EUMETSAT · EUMETView · ${s.observed}: ${fmtUTC((satFrameMs ?? satLatest) / 1000)} · ${s.latest}: ${fmtUTC(satLatest / 1000)} · ${s.frequency}`
+      : `NASA GIBS / EOSDIS · ${latest ? `${s.observed}: ${date ?? latest} UTC · ${s.latest}: ${latest} UTC` : s.loading}`
     : layer === "rain" && radarOn
       ? `RainViewer · ${s.radarAt}: ${frames[frame] ? fmtUTC(frames[frame].time) : "…"}`
       : `${s.model} · Open-Meteo${grid?.updatedAt ? ` · ${s.updated} ${fmtMorocco(grid.updatedAt)}` : ""}${grid && !grid.updatedAt && grid.fetchedAt ? ` · ${s.updated} ${fmtMorocco(grid.fetchedAt)}` : ""}`;
@@ -463,8 +487,8 @@ export default function ZoomSatMap({ all, lang, t, onPick }: { all: Forecast[] |
             </button>
             <button type="button" onClick={goNow} className="chip shrink-0 px-3 py-2 text-xs font-semibold" style={{ background: "rgba(255,255,255,.14)", color: "#fff" }}>{s.now}</button>
             {layer === "satellite" ? (
-              <input aria-label={s.imagery} type="range" min={0} max={13} step={1} value={13 - dayBack} disabled={!latest}
-                onChange={(e) => setDayBack(13 - Number(e.target.value))} className="min-w-0 flex-1" dir="ltr" />
+              <input aria-label={s.imagery} type="range" min={0} max={satLive ? EUMET_FRAMES - 1 : 13} step={1} value={(satLive ? EUMET_FRAMES - 1 : 13) - dayBack} disabled={!satLive && !latest}
+                onChange={(e) => setDayBack((satLive ? EUMET_FRAMES - 1 : 13) - Number(e.target.value))} className="min-w-0 flex-1" dir="ltr" />
             ) : layer === "rain" && radarOn ? (
               <input aria-label={s.radarAt} type="range" min={0} max={Math.max(0, frames.length - 1)} value={Math.min(frame, Math.max(0, frames.length - 1))}
                 onChange={(e) => setFrame(Number(e.target.value))} className="min-w-0 flex-1" disabled={!frames.length} dir="ltr" />

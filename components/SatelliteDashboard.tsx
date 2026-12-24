@@ -25,7 +25,7 @@ const fmt = (s:number) => new Date(s*1000).toLocaleString("en-GB",{timeZone:"UTC
 export default function SatelliteDashboard() {
   const mapEl = useRef<HTMLDivElement>(null), map = useRef<L.Map|null>(null);
   const base = useRef<L.TileLayer|null>(null), overlay = useRef<L.TileLayer|null>(null);
-  const [layer,setLayer] = useState<LayerId>("terra");
+  const [layer,setLayer] = useState<LayerId>("aqua");
   const [latest,setLatest] = useState<string|null>(null);
   const [dayBack,setDayBack] = useState(0);
   const date = latest ? ymd(new Date(Date.parse(latest+"T00:00:00Z")-dayBack*86400000)) : daysAgoUTC(1);
