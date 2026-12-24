@@ -8,6 +8,9 @@ export interface GridData {
   vars: Record<string, (number | null)[][]>;
   /** Client epoch ms when this grid was fetched (for the "last updated" label). */
   fetchedAt?: number;
+  /** Server epoch ms when the upstream grid was fetched; stale=true if served from cache after an upstream failure. */
+  updatedAt?: number;
+  stale?: boolean;
 }
 
 export async function fetchGrid(model: string, group: string, signal?: AbortSignal): Promise<GridData> {
