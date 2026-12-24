@@ -34,7 +34,6 @@ export default function Page() {
   const [lang, setLang] = useLang();
   const [theme, setTheme] = useTheme();
   const [all, setAll] = useState<Forecast[] | null>(null);
-  const [updatedAt, setUpdatedAt] = useState<number | null>(null);
   const [staleData, setStaleData] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [sel, setSel] = useState("casablanca");
@@ -53,7 +52,7 @@ export default function Page() {
     st.inflight = true;
     try {
       const p = await fetchAll();
-      setAll(p.forecasts); setUpdatedAt(p.updatedAt); setStaleData(p.stale); setProblem(null);
+      setAll(p.forecasts); setStaleData(p.stale); setProblem(null);
       st.fails = 0; st.nextTry = 0;
     } catch (e) {
       setProblem(e instanceof WeatherError ? e.reason : "network");
@@ -149,7 +148,7 @@ export default function Page() {
 
         <div className="mt-6 space-y-5">
             <div className="flex flex-wrap justify-end gap-2"><a href="/map" className="chip inline-flex items-center gap-2 px-4 py-2 text-sm" data-on="true"><MapIcon size={16}/>{t.fullMap} · Windy</a><a href="/satellite" className="chip inline-flex items-center gap-2 px-4 py-2 text-sm"><Satellite size={16}/> الأقمار الصناعية والرادار</a><a href="/records" className="chip inline-flex items-center gap-2 px-4 py-2 text-sm"><Snowflake size={16}/>{t.recMin} · 24h</a></div>
-            {(problem || staleData) && all && <p className="text-center text-xs text-orange-300" role="alert">{typeof navigator !== "undefined" && !navigator.onLine ? t.offlineNote : t.stale}{updatedAt ? <> · {t.updated} <span dir="ltr">{new Date(updatedAt).toLocaleTimeString(lang === "ar" ? "ar-MA" : lang, { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Casablanca" })}</span></> : null}</p>}
+            {(problem || staleData) && all && <p className="text-center text-xs text-orange-300" role="alert">{typeof navigator !== "undefined" && !navigator.onLine ? t.offlineNote : t.stale}</p>}
 
             {!all && problem && (
               <Glass className="flex flex-col items-center gap-3 py-10 text-center">

@@ -709,9 +709,6 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
             {layer === "satellite" && satDate && <span> · {t.satDate}: <span dir="ltr">{satDate}</span></span>}
             {layer === "radar" && radarTime && <span> · <span dir="ltr">{new Date(radarTime * 1000).toLocaleTimeString(lang === "ar" ? "ar-MA" : lang === "fr" ? "fr-FR" : "en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Casablanca" })}</span></span>}
             {def.source === "grid" && <span> · {modelDef.label} ({modelDef.res})</span>}
-            {(() => { const g = gridFor(layer, model); return g?.fetchedAt ? (
-              <span> · {t.updated} <span dir="ltr">{new Date(g.fetchedAt).toLocaleTimeString(lang === "ar" ? "ar-MA" : lang === "fr" ? "fr-FR" : "en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Casablanca" })}</span> {t.moroccoTime}</span>
-            ) : null; })()}
           </>
         )}
       </div>

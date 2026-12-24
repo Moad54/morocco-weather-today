@@ -13,7 +13,7 @@ export function CurrentCard({ city, f, lang, t }: { city: City; f: Forecast; lan
       <div className="flex items-start justify-between">
         <div>
           <p className="flex items-center gap-1.5 text-lg font-medium"><MapPin size={18} className="text-volt" />{cityName(city, lang)}</p>
-          <p className="mt-1 text-sm text-white/60">{t.updated} <span dir="ltr">{c.time.slice(11, 16)}</span></p>
+          <p className="mt-1.5"><span dir="ltr" className="inline-flex items-center rounded-full bg-volt/15 px-2.5 py-0.5 text-[11px] font-semibold tracking-[0.22em] text-volt">NOW</span></p>
         </div>
         <WeatherIcon kind={k} night={!c.is_day} size={56} />
       </div>

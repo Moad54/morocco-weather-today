@@ -31,7 +31,7 @@ export function WeeklyForecast({ f, lang, t, sel, onSel }: Props) {
             return (
               <button key={day} type="button" onClick={() => onSel(0)} aria-pressed={sel === 0} data-sel={sel === 0}
                 className="day-hi w-[272px] shrink-0 snap-start text-start">
-                <span className="flex items-center justify-between text-[15px] font-medium"><span>{weekday(lang, day, "long")}</span><span dir="ltr">{hhmm(lang, c.time)}</span></span>
+                <span className="flex items-center justify-between text-[15px] font-medium"><span>{weekday(lang, day, "long")}</span><span dir="ltr" className="inline-flex items-center rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-semibold tracking-[0.22em]">NOW</span></span>
                 <span className="mt-3 flex items-center justify-between">
                   <span>
                     <span className="block text-6xl font-semibold leading-none tracking-tight" dir="ltr">{num(lang, c.temperature_2m)}°</span>
