@@ -1,4 +1,5 @@
-// Server-cached Open-Meteo hourly forecast grid over Morocco and surroundings.
+// Server-cached Open-Meteo hourly forecast grid over all of North Africa
+// (Morocco, Western Sahara, Algeria, Tunisia, Libya, Egypt, Mauritania).
 // One upstream fetch per model+group per 2 h shared by all visitors (in-memory
 // stale cache + Next data cache + CDN); stale grid served on upstream 429.
 // Values are model forecasts, not station observations. Nulls are preserved where a model lacks a variable.
@@ -13,7 +14,11 @@ const GROUPS: Record<string, string[]> = {
   upper: ["snow_depth", "freezing_level_height", "cape", "weather_code"],
 };
 // Rows run north -> south (row 0 = lat1), columns west -> east.
-const G = { lat0: 20, lat1: 36.5, lon0: -18, lon1: 0, nLat: 14, nLon: 15 };
+// North Africa bbox, 16x29 = 464 points (~1.5° lat / 1.9° lon spacing).
+// Quota math: one fetch per model+group per 2 h shared by all visitors;
+// Open-Meteo weights multi-location calls, so a group fetch is roughly
+// 464 locations x 5 vars x 5 days ~ 80 weighted calls, ~1k/day/group worst case.
+const G = { lat0: 15, lat1: 37.5, lon0: -17.5, lon1: 35, nLat: 16, nLon: 29 };
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
@@ -50,12 +55,12 @@ export async function GET(req: Request) {
     throw new Error("upstream");
   };
   try {
-    const { data: payload, updatedAt, stale } = await cached(`grid:${model}:${group}`, 2 * 3600 * 1000, async () => {
-    // 210 points in sequential chunks of 42: parallel bursts triggered
+    const { data: payload, updatedAt, stale } = await cached(`grid-na:${model}:${group}`, 2 * 3600 * 1000, async () => {
+    // 464 points in sequential chunks of 58: parallel bursts triggered
     // upstream 429s (upper group returned 502 in production 2026-12-24).
     const parts: Awaited<ReturnType<typeof chunk>>[] = [];
-    for (let i = 0; i < latitude.length; i += 42)
-      parts.push(await chunk(latitude.slice(i, i + 42), longitude.slice(i, i + 42)));
+    for (let i = 0; i < latitude.length; i += 58)
+      parts.push(await chunk(latitude.slice(i, i + 58), longitude.slice(i, i + 58)));
     const rows = parts.flat();
     if (rows.length !== latitude.length || !rows.every((x) => x.hourly && Array.isArray(x.hourly.time))) throw new Error("shape");
     const times = rows[0].hourly!.time as string[];
@@ -65,7 +70,7 @@ export async function GET(req: Request) {
         rows.map((x) => {
           const a = x.hourly![v] as (number | null)[] | undefined;
           const val = a ? a[h] : null;
-          return typeof val === "number" && Number.isFinite(val) ? Math.round(val * 100) / 100 : null;
+          return typeof val === "number" && Number.isFinite(val) ? Math.round(val * 10) / 10 : null;
         }),
       );
     }

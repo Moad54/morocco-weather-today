@@ -24,10 +24,36 @@ const CITY_VAR: Partial<Record<LayerId, string>> = {
 };
 
 const LABELS: Record<Lang, Record<string, string>> = {
-  ar: { satellite: "القمر الصناعي", wind: "الرياح", rain: "المطر", temp: "الحرارة", clouds: "السحب", snow: "الثلج", pressure: "الضغط", humidity: "الرطوبة", gusts: "هبات الرياح", day: "النهار", night: "الليل", play: "تشغيل", pause: "إيقاف", now: "الآن", radar: "رادار", err: "تعذر تحميل بيانات هذه الطبقة حالياً", retry: "إعادة المحاولة", loading: "جاري البحث عن أحدث صورة متاحة فعلاً…", daily: "صور يومية، الحركة يوم-بيوم وليست بثاً لحظياً", imagery: "تاريخ الصورة", latest: "أحدث صورة متاحة", radarAt: "إطار الرادار", morocco: "المغرب", updated: "آخر تحديث", model: "نموذج Open-Meteo", past: "الماضي", forecast: "التوقعات", tap: "اضغط على أي مكان لمعرفة الطقس فيه", unavailable: "هذه الطبقة غير متاحة حالياً من المصدر المجاني" },
-  fr: { satellite: "Satellite", wind: "Vent", rain: "Pluie", temp: "Température", clouds: "Nuages", snow: "Neige", pressure: "Pression", humidity: "Humidité", gusts: "Rafales", day: "Jour", night: "Nuit", play: "Lecture", pause: "Pause", now: "Maintenant", radar: "Radar", err: "Données de cette couche indisponibles pour le moment", retry: "Réessayer", loading: "Recherche de la dernière image réellement disponible…", daily: "Images quotidiennes, animation jour par jour, pas un flux en direct", imagery: "Image du", latest: "Dernière image disponible", radarAt: "Image radar", morocco: "Maroc", updated: "Mis à jour", model: "Modèle Open-Meteo", past: "Passé", forecast: "Prévision", tap: "Touchez un endroit pour sa météo", unavailable: "Cette couche est indisponible via la source gratuite" },
-  en: { satellite: "Satellite", wind: "Wind", rain: "Rain", temp: "Temperature", clouds: "Clouds", snow: "Snow", pressure: "Pressure", humidity: "Humidity", gusts: "Gusts", day: "Day", night: "Night", play: "Play", pause: "Pause", now: "Now", radar: "Radar", err: "This layer's data is unavailable right now", retry: "Retry", loading: "Finding the latest imagery actually available…", daily: "Daily imagery, day-by-day animation, not a live stream", imagery: "Imagery date", latest: "Latest available imagery", radarAt: "Radar frame", morocco: "Morocco", updated: "Updated", model: "Open-Meteo model", past: "Past", forecast: "Forecast", tap: "Tap anywhere for its weather", unavailable: "This layer is unavailable from the free source right now" },
+  ar: { satellite: "القمر الصناعي", wind: "الرياح", rain: "المطر", temp: "الحرارة", clouds: "السحب", snow: "الثلج", pressure: "الضغط", humidity: "الرطوبة", gusts: "هبات الرياح", day: "النهار", night: "الليل", play: "تشغيل", pause: "إيقاف", now: "الآن", radar: "رادار", err: "تعذر تحميل بيانات هذه الطبقة حالياً", retry: "إعادة المحاولة", loading: "جاري البحث عن أحدث صورة متاحة فعلاً…", daily: "صور يومية، الحركة يوم-بيوم وليست بثاً لحظياً", imagery: "تاريخ الصورة", latest: "أحدث صورة متاحة", radarAt: "إطار الرادار", morocco: "المغرب", northAfrica: "شمال إفريقيا", observed: "وقت الرصد", frequency: "صور يومية من NASA، تُحدَّث مرة في اليوم تقريباً وليست بثاً لحظياً", updated: "آخر تحديث", model: "نموذج Open-Meteo", past: "الماضي", forecast: "التوقعات", tap: "اضغط على أي مكان لمعرفة الطقس فيه", unavailable: "هذه الطبقة غير متاحة حالياً من المصدر المجاني" },
+  fr: { satellite: "Satellite", wind: "Vent", rain: "Pluie", temp: "Température", clouds: "Nuages", snow: "Neige", pressure: "Pression", humidity: "Humidité", gusts: "Rafales", day: "Jour", night: "Nuit", play: "Lecture", pause: "Pause", now: "Maintenant", radar: "Radar", err: "Données de cette couche indisponibles pour le moment", retry: "Réessayer", loading: "Recherche de la dernière image réellement disponible…", daily: "Images quotidiennes, animation jour par jour, pas un flux en direct", imagery: "Image du", latest: "Dernière image disponible", radarAt: "Image radar", morocco: "Maroc", northAfrica: "Afrique du Nord", observed: "Observation", frequency: "Images quotidiennes NASA, mises à jour environ une fois par jour, pas un flux en direct", updated: "Mis à jour", model: "Modèle Open-Meteo", past: "Passé", forecast: "Prévision", tap: "Touchez un endroit pour sa météo", unavailable: "Cette couche est indisponible via la source gratuite" },
+  en: { satellite: "Satellite", wind: "Wind", rain: "Rain", temp: "Temperature", clouds: "Clouds", snow: "Snow", pressure: "Pressure", humidity: "Humidity", gusts: "Gusts", day: "Day", night: "Night", play: "Play", pause: "Pause", now: "Now", radar: "Radar", err: "This layer's data is unavailable right now", retry: "Retry", loading: "Finding the latest imagery actually available…", daily: "Daily imagery, day-by-day animation, not a live stream", imagery: "Imagery date", latest: "Latest available imagery", radarAt: "Radar frame", morocco: "Morocco", northAfrica: "North Africa", observed: "Observed", frequency: "Daily NASA imagery, updated about once a day, not a live stream", updated: "Updated", model: "Open-Meteo model", past: "Past", forecast: "Forecast", tap: "Tap anywhere for its weather", unavailable: "This layer is unavailable from the free source right now" },
 };
+
+// Default view: all of North Africa, Mauritania -> Egypt incl. Mediterranean coast.
+const NA_BOUNDS: [[number, number], [number, number]] = [[15, -17.5], [37.5, 35]];
+const MOROCCO_BOUNDS: [[number, number], [number, number]] = [[20.5, -17.5], [36.2, -0.5]];
+// North African capitals (capital=true) and major cities, labeled at default zoom.
+const NA_CITIES: { ar: string; fr: string; en: string; lat: number; lon: number; capital?: boolean }[] = [
+  { ar: "الرباط", fr: "Rabat", en: "Rabat", lat: 34.02, lon: -6.84, capital: true },
+  { ar: "الجزائر", fr: "Alger", en: "Algiers", lat: 36.75, lon: 3.06, capital: true },
+  { ar: "تونس", fr: "Tunis", en: "Tunis", lat: 36.8, lon: 10.18, capital: true },
+  { ar: "طرابلس", fr: "Tripoli", en: "Tripoli", lat: 32.9, lon: 13.19, capital: true },
+  { ar: "القاهرة", fr: "Le Caire", en: "Cairo", lat: 30.04, lon: 31.24, capital: true },
+  { ar: "نواكشوط", fr: "Nouakchott", en: "Nouakchott", lat: 18.09, lon: -15.95, capital: true },
+  { ar: "العيون", fr: "Laâyoune", en: "Laayoune", lat: 27.15, lon: -13.2 },
+  { ar: "الداخلة", fr: "Dakhla", en: "Dakhla", lat: 23.68, lon: -15.93 },
+  { ar: "وهران", fr: "Oran", en: "Oran", lat: 35.7, lon: -0.64 },
+  { ar: "قسنطينة", fr: "Constantine", en: "Constantine", lat: 36.36, lon: 6.61 },
+  { ar: "تمنراست", fr: "Tamanrasset", en: "Tamanrasset", lat: 22.79, lon: 5.52 },
+  { ar: "صفاقس", fr: "Sfax", en: "Sfax", lat: 34.74, lon: 10.76 },
+  { ar: "مصراتة", fr: "Misrata", en: "Misrata", lat: 32.38, lon: 15.09 },
+  { ar: "بنغازي", fr: "Benghazi", en: "Benghazi", lat: 32.12, lon: 20.07 },
+  { ar: "سبها", fr: "Sabha", en: "Sabha", lat: 27.04, lon: 14.43 },
+  { ar: "الإسكندرية", fr: "Alexandrie", en: "Alexandria", lat: 31.2, lon: 29.92 },
+  { ar: "الأقصر", fr: "Louxor", en: "Luxor", lat: 25.69, lon: 32.64 },
+  { ar: "أسوان", fr: "Assouan", en: "Aswan", lat: 24.09, lon: 32.9 },
+  { ar: "نواذيبو", fr: "Nouadhibou", en: "Nouadhibou", lat: 20.93, lon: -17.03 },
+];
 
 const fmtUTC = (s: number) => new Date(s * 1000).toLocaleString("en-GB", { timeZone: "UTC", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) + " UTC";
 const fmtMorocco = (ms: number) => new Date(ms).toLocaleString("en-GB", { timeZone: "Africa/Casablanca", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -35,7 +61,7 @@ const fmtMorocco = (ms: number) => new Date(ms).toLocaleString("en-GB", { timeZo
 export default function ZoomSatMap({ all, lang, t, onPick }: { all: Forecast[] | null; lang: Lang; t: Dict; onPick?: (id: string) => void }) {
   const wrapEl = useRef<HTMLDivElement>(null), mapEl = useRef<HTMLDivElement>(null);
   const fieldCv = useRef<HTMLCanvasElement>(null), partCv = useRef<HTMLCanvasElement>(null);
-  const map = useRef<L.Map | null>(null), overlay = useRef<L.TileLayer | null>(null), markers = useRef<L.LayerGroup | null>(null);
+  const map = useRef<L.Map | null>(null), overlay = useRef<L.TileLayer | null>(null), markers = useRef<L.LayerGroup | null>(null), capitals = useRef<L.LayerGroup | null>(null);
   const [layer, setLayer] = useState<LayerId>("satellite");
   const isNight = new Date().getUTCHours() + 1 >= 19 || new Date().getUTCHours() + 1 < 7;
   const [night, setNight] = useState(isNight);
@@ -90,7 +116,7 @@ export default function ZoomSatMap({ all, lang, t, onPick }: { all: Forecast[] |
     if (!mapEl.current || map.current) return;
     const m = L.map(mapEl.current, { zoomControl: false, minZoom: 3, maxZoom: 10, worldCopyJump: true });
     map.current = m;
-    m.fitBounds([[20.5, -17.5], [36.2, -0.5]]);
+    m.fitBounds(NA_BOUNDS);
     const chain: [string, string][] = [[OSM_TILES, OSM_ATTRIBUTION], [WIKIMEDIA_TILES, WIKIMEDIA_ATTRIBUTION]];
     let idx = 0, errors = 0;
     const addBase = () => {
@@ -102,6 +128,7 @@ export default function ZoomSatMap({ all, lang, t, onPick }: { all: Forecast[] |
     m.createPane("labels"); const lp = m.getPane("labels"); if (lp) { lp.style.zIndex = "650"; lp.style.pointerEvents = "none"; }
     L.tileLayer(ESRI_DARK_REF, { maxZoom: 16, pane: "labels", attribution: ESRI_ATTRIBUTION }).addTo(m);
     markers.current = L.layerGroup().addTo(m);
+    capitals.current = L.layerGroup().addTo(m);
     m.on("moveend zoomend resize", () => setViewTick((v) => v + 1));
     m.on("click", (e: L.LeafletMouseEvent) => setPoint({ lat: e.latlng.lat, lon: e.latlng.lng }));
     const ro = new ResizeObserver(() => m.invalidateSize());
@@ -177,11 +204,13 @@ export default function ZoomSatMap({ all, lang, t, onPick }: { all: Forecast[] |
     const nw = m.containerPointToLatLng([0, 0]), se = m.containerPointToLatLng([cv.width, cv.height]);
     for (let j = 0; j < OH; j++) {
       const lat = nw.lat + ((se.lat - nw.lat) * j) / (OH - 1);
-      if (lat < 20 || lat > 36.5) continue;
+      if (lat < 15 || lat > 37.5) continue;
       for (let i = 0; i < OW; i++) {
         const lon = nw.lng + ((se.lng - nw.lng) * i) / (OW - 1);
-        if (lon < -18 || lon > 0) continue;
-        const v = grid ? sampleVar(grid, def.var, h, lat, lon) : CITY_VAR[layer] ? idw(CITY_VAR[layer]!, lat, lon) : null;
+        if (lon < -17.5 || lon > 35) continue;
+        // City-IDW fallback covers Morocco only; never extrapolate it across North Africa.
+        const inMorocco = lat >= 20 && lat <= 36.5 && lon >= -18 && lon <= 0;
+        const v = grid ? sampleVar(grid, def.var, h, lat, lon) : CITY_VAR[layer] && inMorocco ? idw(CITY_VAR[layer]!, lat, lon) : null;
         if (v == null) continue;
         const [r, g, b, a] = colorAt(def.scale, v);
         const k = (j * OW + i) * 4;
@@ -200,7 +229,7 @@ export default function ZoomSatMap({ all, lang, t, onPick }: { all: Forecast[] |
     const cv = partCv.current, m = map.current;
     if (!cv || !m || !particlesOn) return;
     const ctx = cv.getContext("2d"); if (!ctx) return;
-    const count = window.innerWidth < 640 ? 800 : 1500;
+    const count = window.innerWidth < 640 ? 1100 : 2000;
     const ps = Array.from({ length: count }, () => ({ x: 0, y: 0, age: 0, max: 0 }));
     let w = 0, hh = 0, raf = 0;
     const respawn = (p: (typeof ps)[number]) => { p.x = Math.random() * w; p.y = Math.random() * hh; p.age = 0; p.max = 50 + Math.random() * 90; };
@@ -242,7 +271,7 @@ export default function ZoomSatMap({ all, lang, t, onPick }: { all: Forecast[] |
     markers.current.clearLayers();
     if (layer !== "temp" && layer !== "wind") return;
     const zoom = m.getZoom();
-    const limit = zoom <= 5 ? 14 : zoom === 6 ? 24 : zoom === 7 ? 48 : CITIES.length;
+    const limit = zoom <= 4 ? 8 : zoom === 5 ? 14 : zoom === 6 ? 24 : zoom === 7 ? 48 : CITIES.length;
     const placed: { x: number; y: number }[] = [];
     CITIES.slice(0, limit).forEach((c, i) => {
       const cur = all?.[i]?.current;
@@ -262,7 +291,34 @@ export default function ZoomSatMap({ all, lang, t, onPick }: { all: Forecast[] |
       if (onPick) mk.on("click", () => onPick(c.id));
       mk.addTo(markers.current!);
     });
+    // North African capital/major-city value pills from the NA grid.
+    if (mainGrid) NA_CITIES.forEach((c) => {
+      const v = sampleVar(mainGrid, layer === "temp" ? "temperature_2m" : "wind_speed_10m", h, c.lat, c.lon);
+      if (v == null) return;
+      const pt = m.latLngToContainerPoint([c.lat, c.lon]);
+      if (placed.some((p) => Math.abs(p.x - pt.x) < 52 && Math.abs(p.y - pt.y) < 26)) return;
+      placed.push({ x: pt.x, y: pt.y });
+      const html = `<div style="background:rgba(11,18,32,.85);color:#fff;font-weight:700;font-size:12px;border-radius:999px;padding:2px 7px;box-shadow:0 1px 6px rgba(0,0,0,.45);white-space:nowrap">${layer === "temp" ? `${Math.round(v)}°` : Math.round(v)}</div>`;
+      const mk = L.marker([c.lat, c.lon], { icon: L.divIcon({ className: "", html, iconSize: undefined }) });
+      mk.bindTooltip(`${c[lang]} · ${Math.round(v)}${layer === "temp" ? "°C" : " km/h"}`);
+      mk.addTo(markers.current!);
+    });
   }, [layer, all, mainGrid, h, lang, onPick, viewTick]);
+
+  // Capital/major-city name labels across North Africa (always visible).
+  useEffect(() => {
+    const m = map.current; if (!m || !capitals.current) return;
+    capitals.current.clearLayers();
+    const zoom = m.getZoom();
+    const placed: { x: number; y: number }[] = [];
+    NA_CITIES.filter((c) => c.capital || zoom >= 5).forEach((c) => {
+      const pt = m.latLngToContainerPoint([c.lat, c.lon]);
+      if (placed.some((p) => Math.abs(p.x - pt.x) < 64 && Math.abs(p.y - pt.y) < 20)) return;
+      placed.push({ x: pt.x, y: pt.y });
+      const html = `<div style="transform:translate(-50%,6px);display:flex;flex-direction:column;align-items:center;pointer-events:none"><span style="width:${c.capital ? 7 : 5}px;height:${c.capital ? 7 : 5}px;border-radius:999px;background:#fff;border:2px solid rgba(11,18,32,.8);box-shadow:0 1px 4px rgba(0,0,0,.5)"></span><span style="margin-top:1px;font-size:${c.capital ? 12 : 11}px;font-weight:${c.capital ? 800 : 600};color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.85),0 0 6px rgba(0,0,0,.6);white-space:nowrap">${c[lang]}</span></div>`;
+      L.marker([c.lat, c.lon], { icon: L.divIcon({ className: "", html, iconSize: [0, 0] }), interactive: false }).addTo(capitals.current!);
+    });
+  }, [lang, viewTick]);
 
   // Playback across layers.
   useEffect(() => {
@@ -325,7 +381,7 @@ export default function ZoomSatMap({ all, lang, t, onPick }: { all: Forecast[] |
       ? frames[frame] ? fmtUTC(frames[frame].time) : "…"
       : times[Math.round(h)] ? `${times[Math.round(h)].replace("T", " ")} · ${h < nowIdx - 0.5 ? s.past : h > nowIdx + 0.5 ? s.forecast : s.now}` : "…";
   const sourceLine = layer === "satellite"
-    ? `NASA GIBS / EOSDIS · ${latest ? `${s.latest}: ${latest} UTC · ${s.daily}` : s.loading}`
+    ? `NASA GIBS / EOSDIS · ${latest ? `${s.observed}: ${date ?? latest} UTC · ${s.latest}: ${latest} UTC · ${s.frequency}` : s.loading}`
     : layer === "rain" && radarOn
       ? `RainViewer · ${s.radarAt}: ${frames[frame] ? fmtUTC(frames[frame].time) : "…"}`
       : `${s.model} · Open-Meteo${grid?.updatedAt ? ` · ${s.updated} ${fmtMorocco(grid.updatedAt)}` : ""}${grid && !grid.updatedAt && grid.fetchedAt ? ` · ${s.updated} ${fmtMorocco(grid.fetchedAt)}` : ""}`;
@@ -369,7 +425,8 @@ export default function ZoomSatMap({ all, lang, t, onPick }: { all: Forecast[] |
         <button type="button" aria-label={t.zoomIn} className={ctrl} style={ctrlStyle} onClick={() => map.current?.zoomIn()}><Plus size={18} /></button>
         <button type="button" aria-label={t.zoomOut} className={ctrl} style={ctrlStyle} onClick={() => map.current?.zoomOut()}><Minus size={18} /></button>
         <button type="button" aria-label="Fullscreen" className={ctrl} style={ctrlStyle} onClick={fullscreen}><Maximize size={17} /></button>
-        <button type="button" aria-label={s.morocco} className={ctrl} style={ctrlStyle} onClick={() => map.current?.fitBounds([[20.5, -17.5], [36.2, -0.5]])}><LocateFixed size={17} /></button>
+        <button type="button" aria-label={s.northAfrica} title={s.northAfrica} className={ctrl} style={ctrlStyle} onClick={() => map.current?.fitBounds(NA_BOUNDS)}><LocateFixed size={17} /></button>
+        <button type="button" aria-label={s.morocco} title={s.morocco} className={`${ctrl} text-[11px] font-extrabold`} style={ctrlStyle} onClick={() => map.current?.fitBounds(MOROCCO_BOUNDS)}>MA</button>
         <button type="button" aria-label={t.toggleWind} aria-pressed={particlesOn} className={ctrl} style={particlesOn ? { background: "rgba(14,165,233,.92)" } : ctrlStyle} onClick={() => setParticlesOn((v) => !v)}><Wind size={17} /></button>
       </div>
       {/* Clicked point values */}
