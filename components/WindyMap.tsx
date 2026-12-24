@@ -130,8 +130,39 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
   const [hits, setHits] = useState<Hit[]>([]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [centerVal, setCenterVal] = useState<number | null>(null);
-  const [, setGridTick] = useState(0);
+  const [gridTick, setGridTick] = useState(0);
   const [refreshTick, setRefreshTick] = useState(0);
+  // Fallback field from the 76 cities (/api/cities, always server-cached):
+  // if a grid request fails, the map still paints real current values
+  // (inverse-distance interpolation) instead of an empty dark box.
+  const cityNow = useRef<{ lat: number; lon: number; v: Record<string, number> }[]>([]);
+  const [cityTick, setCityTick] = useState(0);
+  useEffect(() => {
+    let dead = false;
+    fetch("/api/cities").then((r) => { if (!r.ok) throw new Error("cities"); return r.json(); })
+      .then((j: { forecasts?: { current?: Record<string, number> }[] }) => {
+        if (dead || !j.forecasts?.length) return;
+        cityNow.current = CITIES.map((c, i) => {
+          const cur = j.forecasts![i]?.current ?? {};
+          const v: Record<string, number> = {};
+          for (const k of ["temperature_2m", "apparent_temperature", "precipitation", "cloud_cover", "pressure_msl", "relative_humidity_2m", "wind_speed_10m", "wind_direction_10m", "wind_gusts_10m"])
+            if (typeof cur[k] === "number") v[k] = cur[k];
+          return { lat: c.lat, lon: c.lon, v };
+        }).filter((x) => Object.keys(x.v).length);
+        setCityTick((n) => n + 1);
+      }).catch(() => { /* grid remains primary */ });
+    return () => { dead = true; };
+  }, [refreshTick]);
+  const idw = useCallback((varName: string, lat: number, lon: number): number | null => {
+    let sum = 0, w = 0;
+    for (const c of cityNow.current) {
+      const val = c.v[varName]; if (val == null) continue;
+      const d2 = (c.lat - lat) ** 2 + (c.lon - lon) ** 2;
+      const weight = 1 / (d2 + 0.04);
+      sum += val * weight; w += weight;
+    }
+    return w ? sum / w : null;
+  }, []);
 
   stateRef.current = { layer, hour, model, particles: particlesOn };
   const def = layerDef(layer);
@@ -229,13 +260,13 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
         style: {
           version: 8,
           sources: {
-            base: { type: "raster", tiles: [ESRI_DARK_BASE], tileSize: 256, maxzoom: 16, attribution: ESRI_ATTRIBUTION },
+            // Bright OSM basemap first: borders, roads and city labels are
+            // clearly visible even before any weather layer paints — the map
+            // must never read as an empty black box (Oscar's repeated report).
+            base: { type: "raster", tiles: [OSM_TILES], tileSize: 256, maxzoom: 19, attribution: OSM_ATTRIBUTION },
             "base-ref": { type: "raster", tiles: [ESRI_DARK_REF], tileSize: 256, maxzoom: 16 },
           },
-          layers: [
-            { id: "base", type: "raster", source: "base" },
-            { id: "base-ref", type: "raster", source: "base-ref" },
-          ],
+          layers: [{ id: "base", type: "raster", source: "base" }],
         },
       });
     } catch {
@@ -254,7 +285,7 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
       setEngine("raster");
     };
     // Basemap fallback chain inside GL: Esri → OSM → Wikimedia → OpenTopoMap.
-    const chain: [string, string][] = [[OSM_TILES, OSM_ATTRIBUTION], [WIKIMEDIA_TILES, WIKIMEDIA_ATTRIBUTION], [OPENTOPO_TILES, OPENTOPO_ATTRIBUTION]];
+    const chain: [string, string][] = [[WIKIMEDIA_TILES, WIKIMEDIA_ATTRIBUTION], [OPENTOPO_TILES, OPENTOPO_ATTRIBUTION], [ESRI_DARK_BASE, ESRI_ATTRIBUTION]];
     let chainIdx = 0, tileErrors = 0;
     m.on("error", (e) => {
       const msg = String((e as { error?: { message?: string } }).error?.message ?? "");
@@ -273,7 +304,7 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
     m.on("sourcedata", (e) => { if (e.sourceId === "base" && e.tile) { painted = true; setMapReady(true); } });
     m.on("load", () => {
       m.resize();
-      if (embedded) m.fitBounds([[-17.2, 27.4], [-0.8, 36.2]], { padding: 12, duration: 0 });
+      m.fitBounds([[-17.2, 27.4], [-0.8, 36.2]], { padding: 12, duration: 0 });
       setViewTick((n) => n + 1);
     });
     m.on("moveend", () => setViewTick((n) => n + 1));
@@ -301,8 +332,8 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
       m = L.map(el.current, { center: [31.8, -7.5], zoom: 5, minZoom: 3, maxZoom: 12, zoomControl: false, attributionControl: true });
       lmap.current = m;
       const chain: [string, string][] = [
-        [ESRI_DARK_BASE, ESRI_ATTRIBUTION], [OSM_TILES, OSM_ATTRIBUTION],
-        [WIKIMEDIA_TILES, WIKIMEDIA_ATTRIBUTION], [OPENTOPO_TILES, OPENTOPO_ATTRIBUTION],
+        [OSM_TILES, OSM_ATTRIBUTION], [WIKIMEDIA_TILES, WIKIMEDIA_ATTRIBUTION],
+        [OPENTOPO_TILES, OPENTOPO_ATTRIBUTION], [ESRI_DARK_BASE, ESRI_ATTRIBUTION],
       ];
       // Labels/boundaries live in their own pane ABOVE weather overlays, so
       // satellite/radar never bury place names.
@@ -329,7 +360,7 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
         rasterBase.current = tl;
       };
       addBase();
-      if (embedded) m.fitBounds([[27.4, -17.2], [36.2, -0.8]], { padding: [12, 12] });
+      m.fitBounds([[27.4, -17.2], [36.2, -0.8]], { padding: [12, 12] });
       m.on("click", (e: Leaflet.LeafletMouseEvent) => setPt({ lat: e.latlng.lat, lon: e.latlng.lng }));
       m.on("moveend zoomend resize", () => setViewTick((n) => n + 1));
       setTimeout(() => { m?.invalidateSize(); setViewTick((n) => n + 1); }, 60);
@@ -377,11 +408,16 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
       }
       if (layer === "satellite" && satDate) {
         m.addSource("sat", { type: "raster", tiles: [gibsUrl(satKind, satDate)], tileSize: 256, maxzoom: SAT[satKind].max, attribution: "Imagery courtesy NASA GIBS / EOSDIS" });
-        m.addLayer({ id: "sat", type: "raster", source: "sat", paint: { "raster-opacity": 0.9, "raster-brightness-min": 0.18, "raster-contrast": 0.1 } }, m.getLayer("base-ref") ? "base-ref" : undefined);
+        m.addLayer({ id: "sat", type: "raster", source: "sat", paint: { "raster-opacity": 0.9, "raster-brightness-min": 0.18, "raster-contrast": 0.1 } });
       }
       if (layer === "radar" && radarPath.current) {
         m.addSource("radar", { type: "raster", tiles: [`https://tilecache.rainviewer.com${radarPath.current}/256/{z}/{x}/{y}/2/1_1.png`], tileSize: 256, maxzoom: 7, attribution: "Weather data by RainViewer" });
-        m.addLayer({ id: "radar", type: "raster", source: "radar", paint: { "raster-opacity": 0.78 } }, m.getLayer("base-ref") ? "base-ref" : undefined);
+        m.addLayer({ id: "radar", type: "raster", source: "radar", paint: { "raster-opacity": 0.78 } });
+      }
+      // Place labels/boundaries above satellite/radar so cities stay readable.
+      if ((layer === "satellite" && satDate) || (layer === "radar" && radarPath.current)) {
+        if (m.getLayer("base-ref")) m.removeLayer("base-ref");
+        if (m.getSource("base-ref")) m.addLayer({ id: "base-ref", type: "raster", source: "base-ref" });
       }
     };
     if (m.loaded()) apply(); else m.once("load", apply);
@@ -421,6 +457,27 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
     if (!ctx) return;
     ctx.clearRect(0, 0, cv.width, cv.height);
     const g = gridFor(l, md);
+    if ((!g || !d.var) && d.var && d.scale.length && cityNow.current.length) {
+      // Grid unavailable → paint current city-interpolated field (real data).
+      const OW = 200, OH = 150;
+      const off = document.createElement("canvas"); off.width = OW; off.height = OH;
+      const octx = off.getContext("2d")!;
+      const img = octx.createImageData(OW, OH);
+      for (let j = 0; j < OH; j++) for (let i = 0; i < OW; i++) {
+        const ll = unproject((i / (OW - 1)) * cv.width, (j / (OH - 1)) * cv.height);
+        if (ll.lat < 20 || ll.lat > 36.5 || ll.lng < -18 || ll.lng > 0) continue;
+        const v = idw(d.var, ll.lat, ll.lng);
+        if (v == null) continue;
+        const [r, gg, b, a] = colorAt(d.scale, v);
+        const k = (j * OW + i) * 4;
+        img.data[k] = r; img.data[k + 1] = gg; img.data[k + 2] = b; img.data[k + 3] = a;
+      }
+      octx.putImageData(img, 0, 0);
+      ctx.imageSmoothingEnabled = true; ctx.globalAlpha = 0.88;
+      ctx.drawImage(off, 0, 0, cv.width, cv.height); ctx.globalAlpha = 1;
+      const c = centerNow(); setCenterVal(idw(d.var, c.lat, c.lng));
+      return;
+    }
     if (!g || !d.var || !d.scale.length) { setCenterVal(null); return; }
     const off = document.createElement("canvas");
     const OW = 320, OH = 240;
@@ -441,17 +498,17 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
     octx.putImageData(img, 0, 0);
     const nw = project(g.lon0, g.lat1), se = project(g.lon1, g.lat0);
     ctx.imageSmoothingEnabled = true;
-    ctx.globalAlpha = l === "clouds" || l === "fog" ? 0.95 : 0.8;
+    ctx.globalAlpha = l === "clouds" || l === "fog" ? 0.95 : 0.88;
     ctx.drawImage(off, nw.x, nw.y, se.x - nw.x, se.y - nw.y);
     ctx.globalAlpha = 1;
     const c = centerNow();
     setCenterVal(sampleVar(g, d.var, h, c.lat, c.lng));
-  }, [gridFor, project, centerNow, rectNow]);
+  }, [gridFor, project, centerNow, rectNow, unproject, idw]);
 
   useEffect(() => {
     const raf = requestAnimationFrame(drawField);
     return () => cancelAnimationFrame(raf);
-  }, [drawField, layer, hour, model, loading, viewTick, engine, mapReady]);
+  }, [drawField, layer, hour, model, loading, viewTick, engine, mapReady, gridTick, cityTick]);
 
   // Day/night terminator shading from real solar position at the timeline's valid time
   const drawNight = useCallback(() => {
@@ -466,7 +523,7 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
     const iso = timesRef.current[Math.max(0, Math.min(timesRef.current.length - 1, Math.round(stateRef.current.hour)))];
     const when = iso ? new Date(`${iso}:00+01:00`) : new Date(); // grid times are Africa/Casablanca (UTC+1)
     const sub = subsolarPoint(when);
-    const maxA = stateRef.current.layer === "satellite" ? 0.16 : 0.3;
+    const maxA = stateRef.current.layer === "satellite" ? 0.1 : 0.12;
     const OW = 200, OH = 150;
     const off = document.createElement("canvas"); off.width = OW; off.height = OH;
     const octx = off.getContext("2d")!;
@@ -507,11 +564,15 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
       ctx.fillStyle = "rgba(0,0,0,.08)"; ctx.fillRect(0, 0, w, h);
       ctx.globalCompositeOperation = "source-over";
       ctx.lineWidth = 1.3; ctx.lineCap = "round";
-      if (g) {
+      if (g || cityNow.current.length) {
         const k = 0.045 * Math.pow(2, (zoomNow() - 5) * 0.55);
         for (const p of ps) {
           const ll = unproject(p.x, p.y);
-          const v = sampleWindUV(g, stateRef.current.hour, ll.lat, ll.lng);
+          let v = g ? sampleWindUV(g, stateRef.current.hour, ll.lat, ll.lng) : null;
+          if (!v && cityNow.current.length) {
+            const sp = idw("wind_speed_10m", ll.lat, ll.lng), dir = idw("wind_direction_10m", ll.lat, ll.lng);
+            if (sp != null && dir != null) { const r = (dir * Math.PI) / 180; v = [-sp * Math.sin(r), -sp * Math.cos(r)]; }
+          }
           if (!v || ++p.age > p.max) { respawn(p); continue; }
           const sp = Math.hypot(v[0], v[1]);
           const nx = p.x + v[0] * k, ny = p.y - v[1] * k;
@@ -525,7 +586,7 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
     raf = requestAnimationFrame(frame);
     window.addEventListener("resize", size);
     return () => { cancelAnimationFrame(raf); window.removeEventListener("resize", size); ctx.clearRect(0, 0, w, h); };
-  }, [particlesOn, loading, engine, mapReady, unproject, zoomNow, rectNow]);
+  }, [particlesOn, loading, engine, mapReady, unproject, zoomNow, rectNow, idw, cityTick]);
 
   // City markers with live (timeline) temperature (both engines)
   useEffect(() => {
@@ -543,7 +604,7 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
       if (pt2.x < 34 || pt2.y < 20 || pt2.x > rect.width - 34 || pt2.y > rect.height - 20) return;
       if (placed.some((b) => Math.abs(b.x - pt2.x) < (b.w + w) / 2 && Math.abs(b.y - pt2.y) < (b.h + h) / 2)) return;
       placed.push({ x: pt2.x, y: pt2.y, w, h });
-      const temp = g ? sampleVar(g, "temperature_2m", hour, c.lat, c.lon) : null;
+      const temp = (g ? sampleVar(g, "temperature_2m", hour, c.lat, c.lon) : null) ?? cityNow.current[i]?.v.temperature_2m ?? null;
       const div = document.createElement("div");
       div.className = "pin";
       div.innerHTML = `<b dir="ltr">${temp == null ? "–" : `${Math.round(temp)}°`}</b>${zoom >= 5.6 ? `<span class="pin-name">${cityName(c, lang)}</span>` : ""}`;
@@ -557,7 +618,7 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
         cityMarkers.current.push(new maplibregl.Marker({ element: div }).setLngLat([c.lon, c.lat]).addTo(map.current));
       }
     });
-  }, [hour, model, lang, loading, viewTick, engine, mapReady, project, zoomNow, rectNow]);
+  }, [hour, model, lang, loading, viewTick, engine, mapReady, project, zoomNow, rectNow, gridTick, cityTick]);
 
   // Selected point marker
   useEffect(() => {
@@ -637,9 +698,11 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
     : "";
   const modelDef = MODELS.find((m) => m.id === model)!;
 
+  const ORDER: LayerId[] = ["rain", "storm", "clouds", "temp", "wind", "snow", "pressure", "satellite",
+    "radar", "feels", "gusts", "humidity", "fog", "snowdepth", "waves", "dust", "freezing"];
   const layerButtons = (
     <div className="grid grid-cols-2 gap-1.5">
-      {LAYERS.map((l) => (
+      {ORDER.map((id) => LAYERS.find((x) => x.id === id)!).map((l) => (
         <button key={l.id} type="button" data-on={layer === l.id} aria-pressed={layer === l.id}
           onClick={() => { setLayer(l.id); setMenuOpen(false); }}
           className="chip flex items-center gap-2 px-3 py-2 text-start text-[13px]">
@@ -650,14 +713,14 @@ export default function WindyMap({ lang, t, onLang, embedded = false }: { lang: 
   );
 
   return (
-    <div className={embedded ? "relative h-[600px] overflow-hidden rounded-[1.75rem] bg-[#0b1220] sm:h-[640px]" : "absolute inset-0 overflow-hidden bg-[#0b1220]"}>
+    <div className={embedded ? "relative h-[600px] overflow-hidden rounded-[1.75rem] bg-[#dbe7f3] sm:h-[640px]" : "absolute inset-0 overflow-hidden bg-[#dbe7f3]"}>
       <div ref={el} className="absolute inset-0" dir="ltr" />
       <canvas ref={fieldCv} className="pointer-events-none absolute inset-0 z-[5] h-full w-full" aria-hidden />
       <canvas ref={nightCv} className="pointer-events-none absolute inset-0 z-[6] h-full w-full" aria-hidden title={t.nightShade} />
       <canvas ref={partCv} className="pointer-events-none absolute inset-0 z-[7] h-full w-full" aria-hidden />
 
       {!mapReady && (
-        <div className="absolute inset-0 z-[8] grid place-items-center bg-[#0b1220]" role="status">
+        <div className="absolute inset-0 z-[8] grid place-items-center bg-[#dbe7f3]" role="status">
           <div className="text-center">
             <div className="skeleton mx-auto mb-3 h-10 w-10 !rounded-full" />
             <p className="text-sm text-white/70">{t.loading}</p>

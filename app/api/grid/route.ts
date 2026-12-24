@@ -51,8 +51,11 @@ export async function GET(req: Request) {
   };
   try {
     const { data: payload, updatedAt, stale } = await cached(`grid:${model}:${group}`, 2 * 3600 * 1000, async () => {
-    // 210 points in 3 chunks of 70: smaller payloads, fewer timeouts on serverless.
-    const parts = await Promise.all([0, 70, 140].map((i) => chunk(latitude.slice(i, i + 70), longitude.slice(i, i + 70))));
+    // 210 points in sequential chunks of 42: parallel bursts triggered
+    // upstream 429s (upper group returned 502 in production 2026-12-24).
+    const parts: Awaited<ReturnType<typeof chunk>>[] = [];
+    for (let i = 0; i < latitude.length; i += 42)
+      parts.push(await chunk(latitude.slice(i, i + 42), longitude.slice(i, i + 42)));
     const rows = parts.flat();
     if (rows.length !== latitude.length || !rows.every((x) => x.hourly && Array.isArray(x.hourly.time))) throw new Error("shape");
     const times = rows[0].hourly!.time as string[];
